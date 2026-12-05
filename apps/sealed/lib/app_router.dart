@@ -18,7 +18,13 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: BiometricSetupRoute.page, path: '/biometrics'),
     AutoRoute(page: UnlockRoute.page, path: '/unlock'),
     AutoRoute(page: VaultRoute.page, path: '/vault'),
+    AutoRoute(page: PasswordsRoute.page, path: '/passwords'),
+    AutoRoute(page: PasswordEditorRoute.page, path: '/password-editor'),
+    AutoRoute(page: NotesRoute.page, path: '/notes'),
+    AutoRoute(page: NoteEditorRoute.page, path: '/note-editor'),
+    AutoRoute(page: VaultsRoute.page, path: '/vaults'),
     AutoRoute(page: PrivacySettingsRoute.page, path: '/privacy'),
+    AutoRoute(page: AppIconRoute.page, path: '/app-icon'),
     AutoRoute(page: ResetPinRoute.page, path: '/reset-pin'),
     AutoRoute(page: VaultViewerRoute.page, path: '/viewer'),
   ];

@@ -11,6 +11,22 @@
 part of 'app_router.dart';
 
 /// generated route for
+/// [AppIconPage]
+class AppIconRoute extends PageRouteInfo<void> {
+  const AppIconRoute({List<PageRouteInfo>? children})
+    : super(AppIconRoute.name, initialChildren: children);
+
+  static const String name = 'AppIconRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const AppIconPage();
+    },
+  );
+}
+
+/// generated route for
 /// [BiometricSetupPage]
 class BiometricSetupRoute extends PageRouteInfo<void> {
   const BiometricSetupRoute({List<PageRouteInfo>? children})
@@ -59,6 +75,68 @@ class LaunchRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [NoteEditorPage]
+class NoteEditorRoute extends PageRouteInfo<NoteEditorRouteArgs> {
+  NoteEditorRoute({Key? key, String? id, List<PageRouteInfo>? children})
+    : super(
+        NoteEditorRoute.name,
+        args: NoteEditorRouteArgs(key: key, id: id),
+        initialChildren: children,
+      );
+
+  static const String name = 'NoteEditorRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final args = data.argsAs<NoteEditorRouteArgs>(
+        orElse: () => const NoteEditorRouteArgs(),
+      );
+      return NoteEditorPage(key: args.key, id: args.id);
+    },
+  );
+}
+
+class NoteEditorRouteArgs {
+  const NoteEditorRouteArgs({this.key, this.id});
+
+  final Key? key;
+
+  final String? id;
+
+  @override
+  String toString() {
+    return 'NoteEditorRouteArgs{key: $key, id: $id}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! NoteEditorRouteArgs) return false;
+    return key == other.key && id == other.id;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ id.hashCode;
+}
+
+/// generated route for
+/// [NotesPage]
+class NotesRoute extends PageRouteInfo<void> {
+  const NotesRoute({List<PageRouteInfo>? children})
+    : super(NotesRoute.name, initialChildren: children);
+
+  static const String name = 'NotesRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const NotesPage();
+    },
+  );
+}
+
+/// generated route for
 /// [OnboardingPage]
 class OnboardingRoute extends PageRouteInfo<void> {
   const OnboardingRoute({List<PageRouteInfo>? children})
@@ -70,6 +148,68 @@ class OnboardingRoute extends PageRouteInfo<void> {
     name,
     builder: (data) {
       return const OnboardingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [PasswordEditorPage]
+class PasswordEditorRoute extends PageRouteInfo<PasswordEditorRouteArgs> {
+  PasswordEditorRoute({Key? key, String? id, List<PageRouteInfo>? children})
+    : super(
+        PasswordEditorRoute.name,
+        args: PasswordEditorRouteArgs(key: key, id: id),
+        initialChildren: children,
+      );
+
+  static const String name = 'PasswordEditorRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final args = data.argsAs<PasswordEditorRouteArgs>(
+        orElse: () => const PasswordEditorRouteArgs(),
+      );
+      return PasswordEditorPage(key: args.key, id: args.id);
+    },
+  );
+}
+
+class PasswordEditorRouteArgs {
+  const PasswordEditorRouteArgs({this.key, this.id});
+
+  final Key? key;
+
+  final String? id;
+
+  @override
+  String toString() {
+    return 'PasswordEditorRouteArgs{key: $key, id: $id}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! PasswordEditorRouteArgs) return false;
+    return key == other.key && id == other.id;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ id.hashCode;
+}
+
+/// generated route for
+/// [PasswordsPage]
+class PasswordsRoute extends PageRouteInfo<void> {
+  const PasswordsRoute({List<PageRouteInfo>? children})
+    : super(PasswordsRoute.name, initialChildren: children);
+
+  static const String name = 'PasswordsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const PasswordsPage();
     },
   );
 }
@@ -183,4 +323,20 @@ class VaultViewerRouteArgs {
 
   @override
   int get hashCode => key.hashCode ^ item.hashCode;
+}
+
+/// generated route for
+/// [VaultsPage]
+class VaultsRoute extends PageRouteInfo<void> {
+  const VaultsRoute({List<PageRouteInfo>? children})
+    : super(VaultsRoute.name, initialChildren: children);
+
+  static const String name = 'VaultsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const VaultsPage();
+    },
+  );
 }

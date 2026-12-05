@@ -25,7 +25,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo to import into your private vault.</string>
+	<string>Take photos for your vault or, if enabled, record a security photo after failed PIN attempts.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos and videos to import into your private vault.</string>
 	<key>NSFaceIDUsageDescription</key>

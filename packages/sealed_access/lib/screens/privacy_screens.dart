@@ -1,18 +1,30 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 
 import '../store/access_bloc.dart';
 import '../services/access_repository.dart';
 
 class PrivacySettingsScreen extends StatelessWidget {
-  const PrivacySettingsScreen({super.key, required this.onBack});
+  const PrivacySettingsScreen({
+    super.key,
+    required this.onBack,
+    this.onAppIcon,
+    this.onAttemptPhoto,
+  });
 
   final VoidCallback onBack;
+  final VoidCallback? onAppIcon;
+  final ValueChanged<int>? onAttemptPhoto;
 
   @override
-  Widget build(BuildContext context) =>
-      _PrivacyForm(recovery: false, onBack: onBack);
+  Widget build(BuildContext context) => _PrivacyForm(
+    recovery: false,
+    onBack: onBack,
+    onAppIcon: onAppIcon,
+    onAttemptPhoto: onAttemptPhoto,
+  );
 }
 
 class ResetPinScreen extends StatelessWidget {
@@ -26,10 +38,17 @@ class ResetPinScreen extends StatelessWidget {
 }
 
 class _PrivacyForm extends StatefulWidget {
-  const _PrivacyForm({required this.recovery, required this.onBack});
+  const _PrivacyForm({
+    required this.recovery,
+    required this.onBack,
+    this.onAppIcon,
+    this.onAttemptPhoto,
+  });
 
   final bool recovery;
   final VoidCallback onBack;
+  final VoidCallback? onAppIcon;
+  final ValueChanged<int>? onAttemptPhoto;
 
   @override
   State<_PrivacyForm> createState() => _PrivacyFormState();
@@ -76,6 +95,7 @@ class _PrivacyFormState extends State<_PrivacyForm> {
     final bloc = context.read<AccessBloc>();
     final confirmed = await showDialog<bool>(
       context: context,
+      animationStyle: SealedMotion.overlay(context),
       builder: (_) => const _EraseVaultDialog(),
     );
     if (confirmed == true &&
@@ -103,6 +123,8 @@ class _PrivacyFormState extends State<_PrivacyForm> {
             AccessAction.setDecoy,
             AccessAction.createRecovery,
             AccessAction.recover,
+            AccessAction.setPhotoCapture,
+            AccessAction.clearIntruderLog,
           }.contains(state.result),
       listener: (context, state) {
         if (state.result == AccessAction.recover && state.error == null) {
@@ -146,7 +168,151 @@ class _PrivacyFormState extends State<_PrivacyForm> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.onAppIcon case final onAppIcon?)
+                        SealedPress(
+                          enabled: !state.busy,
+                          scale: 0.985,
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.apps_outlined,
+                              color: Color(0xFF35C58B),
+                            ),
+                            title: const Text('App Icon'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: state.busy ? null : onAppIcon,
+                          ),
+                        ),
                       if (!widget.recovery) ...[
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(
+                            Icons.fingerprint,
+                            color: Color(0xFF35C58B),
+                          ),
+                          title: const Text('Biometric unlock'),
+                          subtitle: const Text(
+                            'Use your device’s Face ID or fingerprint to unlock Sealed.',
+                          ),
+                          value: state.biometric,
+                          onChanged: state.busy
+                              ? null
+                              : (enabled) => context.read<AccessBloc>().add(
+                                  AccessEvent(
+                                    enabled
+                                        ? AccessAction.enableBiometrics
+                                        : AccessAction.disableBiometrics,
+                                  ),
+                                ),
+                        ),
+                        if ((state.result == AccessAction.enableBiometrics ||
+                                state.result ==
+                                    AccessAction.disableBiometrics) &&
+                            state.error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                state.error!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.shield_outlined,
+                            color: Color(0xFF35C58B),
+                          ),
+                          title: const Text('Intruder Detection'),
+                          children: [
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Log failed PIN attempts'),
+                              subtitle: const Text(
+                                'Timestamps are kept on this device.',
+                              ),
+                              value: state.logFailedPins,
+                              onChanged: state.busy
+                                  ? null
+                                  : (enabled) => context.read<AccessBloc>().add(
+                                      AccessEvent(
+                                        AccessAction.setIntruderLogging,
+                                        enabled ? 'enabled' : 'disabled',
+                                      ),
+                                    ),
+                            ),
+                            if (widget.onAttemptPhoto != null)
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Take a photo after 5 failed PINs',
+                                ),
+                                subtitle: const Text(
+                                  'Uses the front camera while Sealed is open. A camera notice appears when a photo is taken.',
+                                ),
+                                value: state.captureFailedPins,
+                                onChanged: state.busy || !state.logFailedPins
+                                    ? null
+                                    : (enabled) =>
+                                          context.read<AccessBloc>().add(
+                                            AccessEvent(
+                                              AccessAction.setPhotoCapture,
+                                              enabled ? 'enabled' : 'disabled',
+                                            ),
+                                          ),
+                              ),
+                            if (state.failedPinTimes.isEmpty)
+                              const ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('No failed attempts'),
+                              )
+                            else ...[
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Flexible(
+                                    child: Text('Recent Failed Attempts'),
+                                  ),
+                                  TextButton(
+                                    onPressed: state.busy
+                                        ? null
+                                        : () => context.read<AccessBloc>().add(
+                                            const AccessEvent(
+                                              AccessAction.clearIntruderLog,
+                                            ),
+                                          ),
+                                    child: const Text('Clear'),
+                                  ),
+                                ],
+                              ),
+                              for (final time in state.failedPinTimes)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.lock_outline),
+                                  trailing: widget.onAttemptPhoto == null
+                                      ? null
+                                      : const Icon(Icons.chevron_right),
+                                  onTap: widget.onAttemptPhoto == null
+                                      ? null
+                                      : () => widget.onAttemptPhoto!(time),
+                                  title: Text(
+                                    DateTime.fromMillisecondsSinceEpoch(time)
+                                        .toLocal()
+                                        .toString()
+                                        .split('.')
+                                        .first,
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 16),
                         const Text(
                           'Advanced Privacy',
                           style: TextStyle(

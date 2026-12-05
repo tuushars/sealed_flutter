@@ -138,12 +138,3 @@ class VaultCubit extends Cubit<VaultState> {
     }
   }
 }
-
-class VaultSessions {
-  const VaultSessions(this.primary, this.decoy);
-
-  final VaultCubit primary;
-  final VaultCubit decoy;
-
-  VaultCubit forSession(bool isDecoy) => isDecoy ? decoy : primary;
-}

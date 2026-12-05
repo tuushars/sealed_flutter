@@ -3,6 +3,10 @@ import 'dart:ui' show AppLifecycleState;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:material_ui/material_ui.dart'
+    show MaterialApp, ListTile, SwitchListTile, TextField, TextFormField;
+import 'package:sealed_flutter/screens/app_icon_screen.dart';
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:sealed_access/sealed_access.dart';
 import 'package:sealed_flutter/main.dart';
@@ -12,6 +16,7 @@ class MemoryAccessStore implements AccessStore {
   AccessRecord? record;
   bool available = false;
   bool authenticated = false;
+  int biometricPrompts = 0;
   bool erasePending = false;
 
   @override
@@ -36,14 +41,72 @@ class MemoryAccessStore implements AccessStore {
   Future<bool> hasBiometrics() async => available;
 
   @override
-  Future<bool> authenticate() async => authenticated;
+  Future<bool> authenticate() async {
+    biometricPrompts++;
+    return authenticated;
+  }
 }
 
-class MemoryVaultRepository implements VaultRepository {
+class MemoryVaultDirectoryStorage implements VaultDirectoryStorage {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async => this.value = value;
+
+  @override
+  Future<void> clear() async => value = null;
+}
+
+class MemoryVaultRepository implements VaultRepository, VaultRecordStore {
   final items = <VaultItem>[];
   final payloads = <String, Uint8List>{};
   int erases = 0;
   bool failErase = false;
+  bool failNextRead = false;
+  int _nextRecord = 0;
+  final _records =
+      <
+        VaultRecordKind,
+        Map<String, (VaultRecordSummary, Map<String, String>)>
+      >{};
+
+  @override
+  Future<List<VaultRecordSummary>> listRecords(VaultRecordKind kind) async =>
+      _records[kind]?.values.map((value) => value.$1).toList() ?? [];
+
+  @override
+  Future<Map<String, String>> readRecord(
+    VaultRecordKind kind,
+    String id,
+  ) async => _records[kind]![id]!.$2;
+
+  @override
+  Future<void> saveRecord(
+    VaultRecordKind kind, {
+    String? id,
+    required String title,
+    String subtitle = '',
+    required Map<String, String> fields,
+  }) async {
+    final recordId = id ?? '${_nextRecord++}';
+    (_records[kind] ??= {})[recordId] = (
+      VaultRecordSummary(
+        id: recordId,
+        title: title,
+        subtitle: subtitle,
+        updatedAt: DateTime(2026),
+      ),
+      Map.of(fields),
+    );
+  }
+
+  @override
+  Future<void> deleteRecord(VaultRecordKind kind, String id) async {
+    _records[kind]?.remove(id);
+  }
 
   @override
   Future<void> erase() async {
@@ -51,6 +114,7 @@ class MemoryVaultRepository implements VaultRepository {
     erases++;
     items.clear();
     payloads.clear();
+    _records.clear();
   }
 
   @override
@@ -72,7 +136,13 @@ class MemoryVaultRepository implements VaultRepository {
   }
 
   @override
-  Future<Uint8List> read(VaultItem item) async => payloads[item.id]!;
+  Future<Uint8List> read(VaultItem item) async {
+    if (failNextRead) {
+      failNextRead = false;
+      throw StateError('Temporary read failure');
+    }
+    return payloads[item.id]!;
+  }
 
   @override
   Future<Uint8List?> thumbnail(VaultItem item) async => null;
@@ -85,6 +155,37 @@ class MemoryVaultRepository implements VaultRepository {
 }
 
 void main() {
+  testWidgets('app icon chooser sends the selected icon to the platform', (
+    tester,
+  ) async {
+    const channel = MethodChannel('sealed/launcher_icon');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? selected;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'current') return 'sealed';
+      selected = call.arguments as String;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: AppIconScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calendar'));
+    await tester.pumpAndSettle();
+    expect(selected, 'calendar');
+    expect(
+      tester
+          .widget<ListTile>(
+            find.ancestor(
+              of: find.text('Calendar'),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .selected,
+      isTrue,
+    );
+  });
+
   testWidgets('first launch opens onboarding', (tester) async {
     await tester.pumpWidget(
       SealedApp(repository: AccessRepository(MemoryAccessStore())),
@@ -123,16 +224,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Enter Vault PIN'), findsOneWidget);
-    await tester.ensureVisible(find.bySemanticsLabel('Use biometrics'));
-    await tester.tap(find.bySemanticsLabel('Use biometrics'));
+    await tester.ensureVisible(find.text('Unlock with biometrics'));
+    await tester.tap(find.text('Unlock with biometrics'));
     await tester.pumpAndSettle();
     expect(find.text('Your vault is empty'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Lock vault'));
     await tester.pumpAndSettle();
     expect(find.text('Enter Vault PIN'), findsOneWidget);
-    await tester.ensureVisible(find.bySemanticsLabel('Use biometrics'));
-    await tester.tap(find.bySemanticsLabel('Use biometrics'));
+    await tester.ensureVisible(find.text('Unlock with biometrics'));
+    await tester.tap(find.text('Unlock with biometrics'));
     await tester.pumpAndSettle();
     expect(find.text('Your vault is empty'), findsOneWidget);
 
@@ -147,6 +248,77 @@ void main() {
     expect(find.text('Enter Vault PIN'), findsOneWidget);
     expect(find.text('Your vault is empty'), findsNothing);
   });
+
+  testWidgets(
+    'settings verify biometric enrollment and lock exposes the labeled action',
+    (tester) async {
+      final store = MemoryAccessStore()
+        ..record = const AccessRecord(salt: '', verifier: '', biometric: true)
+        ..available = true
+        ..authenticated = true;
+      await tester.pumpWidget(
+        SealedApp(
+          repository: AccessRepository(store),
+          vaultRepository: MemoryVaultRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final unlock = find.text('Unlock with biometrics');
+      await tester.ensureVisible(unlock);
+      await tester.tap(unlock);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Privacy settings'));
+      await tester.pumpAndSettle();
+
+      final label = find.text('Biometric unlock');
+      final toggle = find.ancestor(
+        of: label,
+        matching: find.byType(SwitchListTile),
+      );
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(store.record!.biometric, isFalse);
+      expect(store.biometricPrompts, 1);
+
+      store.available = false;
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Set up Face ID or fingerprint unlock in your device settings first.',
+        ),
+        findsOneWidget,
+      );
+      expect(store.biometricPrompts, 1);
+      store.available = true;
+      store.authenticated = false;
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(store.record!.biometric, isFalse);
+      expect(
+        find.text('Biometric verification did not complete.'),
+        findsOneWidget,
+      );
+
+      store.authenticated = true;
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(store.record!.biometric, isTrue);
+      await tester.tap(find.byTooltip('Go back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lock vault'));
+      await tester.pumpAndSettle();
+      expect(unlock, findsOneWidget);
+
+      store.authenticated = false;
+      await tester.ensureVisible(unlock);
+      await tester.tap(unlock);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter Vault PIN'), findsOneWidget);
+      expect(find.text('Forgot PIN?'), findsOneWidget);
+    },
+  );
 
   testWidgets('imported text can be viewed and deleted from the gallery', (
     tester,
@@ -170,8 +342,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.bySemanticsLabel('Use biometrics'));
-    await tester.tap(find.bySemanticsLabel('Use biometrics'));
+    await tester.ensureVisible(find.text('Unlock with biometrics'));
+    await tester.tap(find.text('Unlock with biometrics'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Import files'));
     await tester.pumpAndSettle();
@@ -183,7 +355,11 @@ void main() {
     expect(find.text('note.txt'), findsNothing);
     await tester.tap(find.text('Documents'));
     await tester.pumpAndSettle();
+    vault.failNextRead = true;
     await tester.tap(find.text('note.txt'));
+    await tester.pumpAndSettle();
+    expect(find.text('This file couldn’t be opened.'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Secret note'), findsOneWidget);
     await tester.tap(find.byTooltip('Delete file'));
@@ -229,8 +405,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.bySemanticsLabel('Use biometrics'));
-      await tester.tap(find.bySemanticsLabel('Use biometrics'));
+      await tester.ensureVisible(find.text('Unlock with biometrics'));
+      await tester.tap(find.text('Unlock with biometrics'));
       await tester.pumpAndSettle();
 
       Future<void> select(String label) async {
@@ -258,6 +434,139 @@ void main() {
     },
   );
 
+  testWidgets('create and switch vaults while keeping imports isolated', (
+    tester,
+  ) async {
+    final access = MemoryAccessStore()
+      ..record = const AccessRecord(salt: '', verifier: '', biometric: true)
+      ..authenticated = true;
+    final primary = MemoryVaultRepository();
+    final additional = <String, MemoryVaultRepository>{};
+    final directory = MemoryVaultDirectoryStorage();
+    await tester.pumpWidget(
+      SealedApp(
+        repository: AccessRepository(access),
+        vaultRepository: primary,
+        vaultDirectoryStorage: directory,
+        repositoryForRealm: (id) =>
+            additional.putIfAbsent(id, MemoryVaultRepository.new),
+        picker: (_) async => VaultSelection([
+          VaultSource(
+            XFile.fromData(Uint8List.fromList([1, 2, 3])),
+            'travel.txt',
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Unlock with biometrics'));
+    await tester.tap(find.text('Unlock with biometrics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vaults'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create New Vault'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Travel');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create Vault'));
+    await tester.pumpAndSettle();
+    expect(find.text('Travel'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Import files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Browse files'));
+    await tester.pumpAndSettle();
+    expect(find.text('travel.txt'), findsOneWidget);
+    expect(additional.values.single.items.single.name, 'travel.txt');
+    expect(primary.items, isEmpty);
+
+    await tester.tap(find.text('Vaults'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Personal Vault'));
+    await tester.pumpAndSettle();
+    expect(find.text('travel.txt'), findsNothing);
+    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(directory.value, contains('Travel'));
+  });
+
+  testWidgets(
+    'passwords and notes can be saved, edited and deleted in the vault',
+    (tester) async {
+      final access = MemoryAccessStore()
+        ..record = const AccessRecord(salt: '', verifier: '', biometric: true)
+        ..authenticated = true;
+      final vault = MemoryVaultRepository();
+      await tester.pumpWidget(
+        SealedApp(repository: AccessRepository(access), vaultRepository: vault),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Unlock with biometrics'));
+      await tester.tap(find.text('Unlock with biometrics'));
+      await tester.pumpAndSettle();
+
+      Future<void> tap(String label) async {
+        final control = find.text(label);
+        await tester.ensureVisible(control);
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Passwords');
+      await tap('New password');
+      await tester.enterText(find.byType(TextFormField).at(0), 'Mail account');
+      await tester.enterText(find.byType(TextFormField).at(1), 'owner');
+      await tester.enterText(
+        find.byType(TextFormField).at(2),
+        'a private password',
+      );
+      await tap('Save password');
+      await tap('Mail account');
+      final password = find.byType(TextField).at(2);
+      expect(tester.widget<TextField>(password).obscureText, isTrue);
+      await tester.ensureVisible(find.byTooltip('Show password'));
+      await tester.tap(find.byTooltip('Show password'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(password).obscureText, isFalse);
+      await tester.enterText(
+        find.byType(TextFormField).at(2),
+        'updated password',
+      );
+      await tap('Save password');
+      final saved = (await vault.listRecords(VaultRecordKind.password)).single;
+      expect(
+        (await vault.readRecord(
+          VaultRecordKind.password,
+          saved.id,
+        ))['password'],
+        'updated password',
+      );
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap('Notes');
+      await tap('New note');
+      await tester.enterText(find.byType(TextFormField).at(0), 'Travel note');
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'Private travel plans',
+      );
+      await tap('Save note');
+      await tap('Travel note');
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).at(1))
+            .controller!
+            .text,
+        'Private travel plans',
+      );
+      await tester.tap(find.byTooltip('Delete note'));
+      await tester.pumpAndSettle();
+      await tap('Delete');
+      expect(await vault.listRecords(VaultRecordKind.note), isEmpty);
+      expect(await vault.listRecords(VaultRecordKind.password), hasLength(1));
+    },
+  );
+
   for (final hasRecovery in [false, true]) {
     testWidgets(
       'Forgot PIN warns and confirms erase when code is ${hasRecovery ? 'lost' : 'missing'}',
@@ -270,7 +579,10 @@ void main() {
           );
         final mainVault = MemoryVaultRepository();
         final decoy = MemoryVaultRepository();
-        for (final vault in [mainVault, decoy]) {
+        final extraVault = MemoryVaultRepository();
+        final directory = MemoryVaultDirectoryStorage()
+          ..value = '[{"id":"extra","name":"Travel"}]';
+        for (final vault in [mainVault, decoy, extraVault]) {
           await vault.addFile(
             VaultSource(XFile.fromData(Uint8List.fromList([1])), 'keep.txt'),
           );
@@ -281,6 +593,8 @@ void main() {
             vaultRepository: mainVault,
             decoyRepository: decoy,
             clearTemporaryFiles: () async {},
+            vaultDirectoryStorage: directory,
+            repositoryForRealm: (_) => extraVault,
           ),
         );
         await tester.pumpAndSettle();
@@ -305,6 +619,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(mainVault.items, hasLength(1));
         expect(decoy.items, hasLength(1));
+        expect(extraVault.items, hasLength(1));
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(access.record, isNotNull);
@@ -318,6 +633,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(mainVault.items, isEmpty);
         expect(decoy.items, isEmpty);
+        expect(extraVault.items, isEmpty);
+        expect(directory.value, isNull);
         expect(access.record, isNull);
         expect(access.erasePending, isFalse);
         expect(find.text('Your files never leave your device'), findsOneWidget);
@@ -339,6 +656,7 @@ void main() {
         vaultRepository: primary,
         decoyRepository: decoy,
         clearTemporaryFiles: () async {},
+        vaultDirectoryStorage: MemoryVaultDirectoryStorage(),
       ),
     );
     await tester.pumpAndSettle();
@@ -444,19 +762,43 @@ void main() {
       await repository.create('123456');
       expect(store.record!.verifier, isNot('123456'));
       expect((await repository.verify('123456')).error, isNull);
-      for (var attempt = 0; attempt < 4; attempt++) {
-        expect((await repository.verify('654321')).error, 'Incorrect PIN.');
+      expect(store.record!.failedPinTimes, isEmpty);
+      await repository.updateIntruderLog(enabled: true, photos: true);
+      final captured = <int>[];
+      Future<void> capture(int time, List<int> retained) async {
+        expect(retained, hasLength(5));
+        captured.add(time);
       }
-      expect((await repository.verify('654321')).error, contains('30s'));
+
+      for (var attempt = 0; attempt < 4; attempt++) {
+        expect(
+          (await repository.verify('654321', onPhotoTrigger: capture)).error,
+          'Incorrect PIN.',
+        );
+      }
+      expect(captured, isEmpty);
+      expect(
+        (await repository.verify('654321', onPhotoTrigger: capture)).error,
+        contains('30s'),
+      );
+      expect(captured, [now.millisecondsSinceEpoch]);
 
       final restarted = AccessRepository(store, now: () => now);
       expect(
-        (await restarted.verify('123456')).error,
+        (await restarted.verify('123456', onPhotoTrigger: capture)).error,
         contains('Too many attempts'),
       );
+      expect(captured, hasLength(1));
       now = now.add(const Duration(seconds: 30));
       expect((await restarted.verify('123456')).error, isNull);
       expect(store.record!.failures, 0);
+      expect(
+        store.record!.failedPinTimes,
+        List.filled(5, DateTime(2026).millisecondsSinceEpoch),
+      );
+      await restarted.updateIntruderLog(clear: true);
+      expect(store.record!.failedPinTimes, isEmpty);
+      expect(store.record!.logFailedPins, isTrue);
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

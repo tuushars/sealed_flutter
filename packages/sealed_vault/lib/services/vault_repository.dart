@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -12,7 +13,9 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../store/vault_item.dart';
+import '../utils/vault_cipher.dart';
 import 'vault_picker.dart';
+import 'vault_record_store.dart';
 
 class VaultException implements Exception {
   const VaultException(this.message);
@@ -29,7 +32,7 @@ abstract interface class VaultRepository {
   Future<void> erase();
 }
 
-class LocalVaultRepository implements VaultRepository {
+class LocalVaultRepository implements VaultRepository, VaultRecordStore {
   LocalVaultRepository({this.realm = 'primary'});
 
   static const maxBytes = 32 * 1024 * 1024;
@@ -43,6 +46,15 @@ class LocalVaultRepository implements VaultRepository {
   final String realm;
   String get _keyName => 'sealed.vault.key.v1.$realm';
   final _cipher = AesGcm.with256bits();
+  static const _recordTable = 'vault_records';
+  static const _recordLimit = 128 * 1024;
+  final _recordOperations = <Future<void>>{};
+  bool _erasing = false;
+
+  static Future<void> _createRecordTable(Database db) => db.execute(
+    'CREATE TABLE vault_records (kind TEXT NOT NULL, id TEXT NOT NULL, '
+    'summary BLOB NOT NULL, payload BLOB NOT NULL, PRIMARY KEY (kind, id))',
+  );
 
   Future<({Directory folder, Database database, SecretKey key})>? _opening;
 
@@ -67,11 +79,19 @@ class LocalVaultRepository implements VaultRepository {
 
   @override
   Future<void> erase() async {
-    await close();
-    await _keychain.delete(key: _keyName);
-    final support = await getApplicationSupportDirectory();
-    final folder = Directory(path.join(support.path, 'sealed-vault-v1', realm));
-    if (await folder.exists()) await folder.delete(recursive: true);
+    _erasing = true;
+    try {
+      await Future.wait(_recordOperations);
+      await close();
+      await _keychain.delete(key: _keyName);
+      final support = await getApplicationSupportDirectory();
+      final folder = Directory(
+        path.join(support.path, 'sealed-vault-v1', realm),
+      );
+      if (await folder.exists()) await folder.delete(recursive: true);
+    } finally {
+      _erasing = false;
+    }
   }
 
   Future<({Directory folder, Database database, SecretKey key})> _open() async {
@@ -101,15 +121,19 @@ class LocalVaultRepository implements VaultRepository {
     }
     final database = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onConfigure: (db) => db.rawQuery('PRAGMA secure_delete = ON'),
-      onCreate: (db, _) => db.execute(
-        'CREATE TABLE items (id TEXT PRIMARY KEY, metadata BLOB NOT NULL, thumbnail BLOB)',
-      ),
+      onCreate: (db, _) async {
+        await db.execute(
+          'CREATE TABLE items (id TEXT PRIMARY KEY, metadata BLOB NOT NULL, thumbnail BLOB)',
+        );
+        await _createRecordTable(db);
+      },
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE items ADD COLUMN thumbnail BLOB');
         }
+        if (oldVersion < 3) await _createRecordTable(db);
       },
     );
     try {
@@ -140,31 +164,6 @@ class LocalVaultRepository implements VaultRepository {
     return (folder: folder, database: database, key: key);
   }
 
-  Future<Uint8List> _seal(List<int> bytes, SecretKey key, String label) async {
-    final box = await _cipher.encrypt(
-      bytes,
-      secretKey: key,
-      aad: utf8.encode(label),
-    );
-    return Uint8List.fromList(box.concatenation());
-  }
-
-  Future<Uint8List> _unseal(
-    Uint8List bytes,
-    SecretKey key,
-    String label,
-  ) async {
-    final box = SecretBox.fromConcatenation(
-      bytes,
-      nonceLength: 12,
-      macLength: 16,
-      copy: false,
-    );
-    return Uint8List.fromList(
-      await _cipher.decrypt(box, secretKey: key, aad: utf8.encode(label)),
-    );
-  }
-
   @override
   Future<List<VaultItem>> list() async {
     final store = await _ready();
@@ -175,7 +174,7 @@ class LocalVaultRepository implements VaultRepository {
     final items = <VaultItem>[];
     for (final row in rows) {
       final id = row['id'] as String;
-      final metadata = await _unseal(
+      final metadata = await openVaultBytes(
         row['metadata'] as Uint8List,
         store.key,
         'metadata:$id',
@@ -214,7 +213,7 @@ class LocalVaultRepository implements VaultRepository {
       kind: kind,
     );
     final store = await _ready();
-    final metadata = await _seal(
+    final metadata = await sealVaultBytes(
       utf8.encode(jsonEncode(item.toJson())),
       store.key,
       'metadata:${item.id}',
@@ -225,8 +224,12 @@ class LocalVaultRepository implements VaultRepository {
         : null;
     final encryptedThumbnail = thumbnail == null
         ? null
-        : await _seal(thumbnail, store.key, 'thumbnail:${item.id}');
-    final encrypted = await _seal(content, store.key, 'content:${item.id}');
+        : await sealVaultBytes(thumbnail, store.key, 'thumbnail:${item.id}');
+    final encrypted = await sealVaultBytes(
+      content,
+      store.key,
+      'content:${item.id}',
+    );
     final pending = File(path.join(store.folder.path, '${item.id}.pending'));
     final payload = path.join(store.folder.path, '${item.id}.sealed');
     await pending.writeAsBytes(encrypted, flush: true);
@@ -295,7 +298,7 @@ class LocalVaultRepository implements VaultRepository {
       whereArgs: [item.id],
     );
     if (rows.isEmpty || rows.single['thumbnail'] == null) return null;
-    return _unseal(
+    return openVaultBytes(
       rows.single['thumbnail'] as Uint8List,
       store.key,
       'thumbnail:${item.id}',
@@ -306,7 +309,7 @@ class LocalVaultRepository implements VaultRepository {
   Future<Uint8List> read(VaultItem item) async {
     final store = await _ready();
     final payload = File(path.join(store.folder.path, '${item.id}.sealed'));
-    return _unseal(
+    return openVaultBytes(
       await payload.readAsBytes(),
       store.key,
       'content:${item.id}',
@@ -336,4 +339,132 @@ class LocalVaultRepository implements VaultRepository {
           .onError<FileSystemException>((_, _) => File(staged));
     }
   }
+
+  Future<T> _recordOperation<T>(Future<T> Function() operation) async {
+    if (_erasing) throw const VaultException('The vault is being erased.');
+    final completed = Completer<void>();
+    _recordOperations.add(completed.future);
+    try {
+      return await operation();
+    } finally {
+      _recordOperations.remove(completed.future);
+      completed.complete();
+    }
+  }
+
+  String _recordLabel(VaultRecordKind kind, String id, String part) =>
+      'record:${kind.name}:$id:$part';
+
+  @override
+  Future<List<VaultRecordSummary>> listRecords(VaultRecordKind kind) =>
+      _recordOperation(() async {
+        final store = await _ready();
+        final rows = await store.database.query(
+          _recordTable,
+          columns: ['id', 'summary'],
+          where: 'kind = ?',
+          whereArgs: [kind.name],
+        );
+        final results = <VaultRecordSummary>[];
+        for (final row in rows) {
+          final id = row['id'] as String;
+          final data = await openVaultBytes(
+            row['summary'] as Uint8List,
+            store.key,
+            _recordLabel(kind, id, 'summary'),
+          );
+          results.add(
+            VaultRecordSummary.fromJson(id, jsonDecode(utf8.decode(data))),
+          );
+        }
+        return results..sort((a, b) {
+          final newest = b.updatedAt.compareTo(a.updatedAt);
+          return newest == 0 ? a.title.compareTo(b.title) : newest;
+        });
+      });
+
+  @override
+  Future<Map<String, String>> readRecord(VaultRecordKind kind, String id) =>
+      _recordOperation(() async {
+        final store = await _ready();
+        final rows = await store.database.query(
+          _recordTable,
+          columns: ['payload'],
+          where: 'kind = ? AND id = ?',
+          whereArgs: [kind.name, id],
+        );
+        if (rows.isEmpty) {
+          throw const VaultException('This entry is no longer available.');
+        }
+        final data = await openVaultBytes(
+          rows.single['payload'] as Uint8List,
+          store.key,
+          _recordLabel(kind, id, 'payload'),
+        );
+        return Map<String, String>.from(jsonDecode(utf8.decode(data)) as Map);
+      });
+
+  @override
+  Future<void> saveRecord(
+    VaultRecordKind kind, {
+    String? id,
+    required String title,
+    String subtitle = '',
+    required Map<String, String> fields,
+  }) => _recordOperation(() async {
+    if (title.trim().isEmpty) throw const VaultException('Enter a title.');
+    final recordId = id ?? const Uuid().v4();
+    final content = utf8.encode(jsonEncode(fields));
+    final summary = utf8.encode(
+      jsonEncode({
+        'title': title.trim(),
+        'subtitle': subtitle.trim(),
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
+    if (content.length + summary.length > _recordLimit) {
+      throw const VaultException('This entry is too large to save.');
+    }
+    final store = await _ready();
+    final values = {
+      'summary': await sealVaultBytes(
+        summary,
+        store.key,
+        _recordLabel(kind, recordId, 'summary'),
+      ),
+      'payload': await sealVaultBytes(
+        content,
+        store.key,
+        _recordLabel(kind, recordId, 'payload'),
+      ),
+    };
+    if (id == null) {
+      await store.database.insert(_recordTable, {
+        'kind': kind.name,
+        'id': recordId,
+        ...values,
+      });
+      return;
+    }
+    final updated = await store.database.update(
+      _recordTable,
+      values,
+      where: 'kind = ? AND id = ?',
+      whereArgs: [kind.name, id],
+    );
+    if (updated == 0) {
+      throw const VaultException('This entry is no longer available.');
+    }
+  });
+
+  @override
+  Future<void> deleteRecord(VaultRecordKind kind, String id) =>
+      _recordOperation(() async {
+        final store = await _ready();
+        await store.database.delete(
+          _recordTable,
+          where: 'kind = ? AND id = ?',
+          whereArgs: [kind.name, id],
+        );
+      });
 }

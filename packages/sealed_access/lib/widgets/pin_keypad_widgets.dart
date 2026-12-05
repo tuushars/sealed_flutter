@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 
 import '../utils/access_colors.dart';
 
@@ -20,22 +21,25 @@ class PinKey extends StatelessWidget {
     label: label,
     button: true,
     enabled: onTap != null,
-    child: Material(
-      color: color,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: color == Colors.transparent
-              ? Colors.transparent
-              : accessBorder,
+    child: SealedPress(
+      enabled: onTap != null,
+      child: Material(
+        color: color,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: color == Colors.transparent
+                ? Colors.transparent
+                : accessBorder,
+          ),
         ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          height: 64,
-          child: Center(child: ExcludeSemantics(child: child)),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: 64,
+            child: Center(child: ExcludeSemantics(child: child)),
+          ),
         ),
       ),
     ),

@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 
 import '../store/access_bloc.dart';
 import '../utils/access_dispatch.dart';
@@ -149,7 +150,12 @@ class _PinPageState extends State<_PinPage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (var index = 0; index < 6; index++)
-                  Container(
+                  AnimatedContainer(
+                    duration: SealedMotion.duration(
+                      context,
+                      SealedMotion.pressIn,
+                    ),
+                    curve: SealedMotion.settling,
                     margin: const EdgeInsets.symmetric(horizontal: 7),
                     width: 14,
                     height: 14,
@@ -200,10 +206,27 @@ class _PinPageState extends State<_PinPage> {
             ),
           ],
           if (!widget.creating)
-            TextButton(
-              onPressed: state.busy ? null : widget.onForgotPin,
-              style: TextButton.styleFrom(foregroundColor: accessMuted),
-              child: const Text('Forgot PIN?'),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (state.biometric)
+                  TextButton.icon(
+                    onPressed: state.busy
+                        ? null
+                        : () => dispatchAccess(
+                            context,
+                            AccessAction.useBiometrics,
+                          ),
+                    icon: const Icon(Icons.fingerprint),
+                    label: const Text('Unlock with biometrics'),
+                  ),
+                TextButton(
+                  onPressed: state.busy ? null : widget.onForgotPin,
+                  style: TextButton.styleFrom(foregroundColor: accessMuted),
+                  child: const Text('Forgot PIN?'),
+                ),
+              ],
             ),
           if (state.busy) const LinearProgressIndicator(),
         ],
@@ -212,19 +235,7 @@ class _PinPageState extends State<_PinPage> {
   }
 
   Widget _key(int row, int column, AccessState state) {
-    if (row == 3 && column == 0) {
-      if (widget.creating || !state.biometric) {
-        return const SizedBox(height: 64);
-      }
-      return PinKey(
-        label: 'Use biometrics',
-        color: accessMint,
-        onTap: state.busy
-            ? null
-            : () => dispatchAccess(context, AccessAction.useBiometrics),
-        child: const Icon(Icons.face_unlock_outlined, color: accessEmerald),
-      );
-    }
+    if (row == 3 && column == 0) return const SizedBox(height: 64);
     if (row == 3 && column == 2) {
       return PinKey(
         label: 'Delete digit',

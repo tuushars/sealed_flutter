@@ -7,7 +7,7 @@ Obsidian and Emerald palette, bundled Inter typography, onboarding structure,
 PIN keypad, dashboard cards, and bottom navigation. Screen layouts display real
 vault data and expose the actions currently supported by the app.
 
-## Last feature completed
+## Phase 2 privacy and recovery
 
 **Phase 2 privacy and recovery.** An alternate PIN opens a separate vault with
 its own catalog, files, and encryption key. The main vault's Privacy Settings
@@ -15,13 +15,67 @@ can issue a one-time recovery code. A valid code resets the main PIN on that
 device and preserves the vault. Generate and save a new code after using one.
 Recovery requires an existing code and the original device's vault data.
 
+## Last feature completed · Biometric unlock controls
+
+Turn **Biometric unlock** on or off in **Settings**. Enabling it requires a
+successful device biometric check. With the setting enabled, the lock screen
+offers **Unlock with biometrics** alongside the PIN keypad. Face ID or
+fingerprint unlock opens the main vault. The alternate vault uses its PIN.
+
+## Passwords and Notes
+
+Open **Passwords** or **Notes** from the current vault's home screen. Both
+features support creating, editing, viewing, and deleting entries. Passwords
+are masked by default and can be revealed in the editor. A password entry can
+also hold a username and website.
+
+The features live in `packages/sealed_passwords` and `packages/sealed_notes`.
+They share the active vault's encrypted SQLite catalog. Entry titles, usernames,
+passwords, and note text are encrypted at rest. The catalog upgrades in place
+for existing installations. Vault lock closes the entry screens, and confirmed
+erase removes private entries along with the rest of each vault.
+
+## Interaction polish
+
+Controls use brief press feedback, with animated PIN dots, onboarding content,
+vault navigation, and media controls. Reduce Motion and Remove Animations skip
+Sealed's motion effects. The vault navigation provides screen-reader selected
+states and full-size touch targets, and file previews can be retried.
+
+Larger vault encryption and decryption run on a background isolate. The icon
+chooser decodes images at display size, and playback controls update without
+rebuilding the player surface. The shared motion components live in
+`packages/sealed_ui`.
+
+## App icons and security photos
+
+Choose **Settings → App Icon** to select Sealed, Calculator, Health, Clock, or
+Calendar. The five original designs are under `apps/sealed/assets/app_icons/`.
+The launcher label is Sealed. iOS presents its system icon-change alert.
+
+Under **Settings → Intruder Detection**, turn on **Log failed PIN attempts**
+and then **Take a photo after 5 failed PINs**. Sealed attempts one foreground
+front-camera photo at each fifth consecutive failed PIN attempt processed by
+the verifier. During capture it displays a camera notice. Permission and a
+front camera are required. Tap an attempt in Settings to view a saved photo.
+Photos use a separate encrypted local catalog. Clearing the attempt log or
+erasing Sealed removes those photos.
+
+## Phase 3 vaults and logging
+
+The **Vaults** tab lets you create and switch between named vaults from the
+main session. Every vault has its own encrypted catalog, files, and device key.
+**Settings → Intruder Detection** can record the timestamps of failed PIN
+attempts on this device. Logging is off initially. The log keeps up to 50
+entries and can be cleared. Premium entitlements, store purchases, and ads remain planned.
+
 ## Latest recovery update
 
 **Forgot PIN?** shows the recovery form only when a recovery code exists.
 A valid code resets the main PIN, preserves vault files, and consumes the code.
 If a code is lost or was never set up, users can cancel or choose to erase
 Sealed. The warning requires typing `ERASE` and pressing **Erase all vault
-data**. This removes the main and alternate vault contents, their encryption
+data**. This removes all vault contents, their encryption
 keys, and Sealed access settings on the device. Originals outside Sealed stay
 in place. If an authorized erase is interrupted, Sealed retries it before
 allowing access or creating a new vault.
@@ -55,8 +109,8 @@ design references.
 | 0 · Planning | Foundation in place | Stitch UX, BLoC, auto_route, SQLite, secure local authentication, and freemium with future IAP and ads |
 | 1 · MVP | Implemented | PIN, biometrics, import, encrypted local storage, filtered gallery, in-app viewers, and confirmed deletion |
 | 2 · Privacy | Implemented | Background auto-lock, app-switcher protection, alternate PIN and decoy vault, and one-time recovery |
-| 3 · Premium | Planned | Multiple user-managed vaults, intruder detection, premium features, IAP, and ads |
-| 4 · Polish | Planned | Animations, performance, accessibility, error states, and expanded testing |
+| 3 · Premium | In progress | Named vaults, optional failed-PIN photos, and alternate icons implemented. Premium entitlements, IAP, and ads are pending. |
+| 4 · Polish | Implemented | Tap feedback, Reduce Motion, responsive controls, preview retries, background file encryption, and motion tests |
 | 5 · Launch | Planned | App icon, screenshots, listings, privacy policy, and store release |
 
 ## Using the vault
@@ -138,8 +192,8 @@ delete behavior, and isolation on a mobile simulator or device. Test native
 biometric prompts, system pickers, playback codecs, and task-switcher snapshots
 on physical Android and iOS devices.
 
-Melos bootstrap and route generation succeeded. Workspace analysis, nine
-Flutter tests, and the encrypted-storage integration test passed, including deletion of isolated fixture vaults.
+Melos bootstrap and route generation succeeded. Workspace analysis, sixteen
+Flutter tests, and the encrypted-storage integration test passed, including a large-file round trip and deletion of isolated fixture vaults.
 The iOS simulator build succeeded. The Android activity passed a
 standalone Kotlin compilation check. Full Android APK verification is pending
 because the project's Gradle distribution download timed out.

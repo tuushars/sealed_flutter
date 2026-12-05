@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 
 import '../store/vault_item.dart';
 
@@ -8,15 +9,18 @@ IconData _vaultKindIcon(VaultKind kind) => switch (kind) {
   VaultKind.document => Icons.description_outlined,
 };
 
-Widget vaultPanel(Widget child) => Material(
-  color: const Color(0xFF1C2420),
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
-    side: const BorderSide(color: Color(0xFF27332C)),
-  ),
-  clipBehavior: Clip.antiAlias,
-  child: child,
-);
+Widget vaultPanel(Widget child, {bool interactive = false}) {
+  final panel = Material(
+    color: const Color(0xFF1C2420),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: Color(0xFF27332C)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+  return interactive ? SealedPress(scale: 0.985, child: panel) : panel;
+}
 
 Widget vaultAction(IconData icon, String label, VoidCallback? tap) =>
     IconButton(

@@ -13,10 +13,15 @@ dependencies:
   auto_route: ^11.1.0
   flutter_bloc: ^9.1.1
   material_ui: ^1.1.0
+  sealed_ui: ^0.1.0
   sealed_access: ^0.1.0
+  sealed_passwords: ^0.1.0
+  sealed_notes: ^0.1.0
   sealed_vault: ^0.1.0
+  camera: ^0.12.2
 
 dev_dependencies:
+  sqflite: ^2.4.6
   uuid: ^4.6.0
   path_provider: ^2.1.6
   path: ^1.9.1
@@ -32,6 +37,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/Inter-OFL.txt
+    - assets/app_icons/
   fonts:
     - family: Inter
       fonts:

@@ -10,11 +10,15 @@ apps/
 packages/
   sealed_access/   Onboarding, PIN, biometrics, decoy setup, and recovery
   sealed_vault/    Import, encrypted storage, gallery, and viewers
+  sealed_ui/       Shared motion and interaction components
+  sealed_passwords/ Password list and editor
+  sealed_notes/     Private note list and editor
 ```
 
-Each feature package uses `lib/screens`, `lib/widgets`, `lib/services`,
+The access and vault feature packages use `lib/screens`, `lib/widgets`, `lib/services`,
 `lib/store`, and `lib/utils`. Its public Dart library exposes the screens, state,
-and services the application needs.
+and services the application needs. Passwords and Notes share the vault's
+encrypted storage and use separate feature packages for their screens.
 
 Run from the workspace root.
 

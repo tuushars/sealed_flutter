@@ -100,9 +100,9 @@ class AccessRepository {
     );
   }
 
-  Future<void> enableBiometrics() async {
+  Future<void> setBiometrics(bool enabled) async {
     final record = (await store.read())!;
-    await store.write(record.copyWith(biometric: true));
+    await store.write(record.copyWith(biometric: enabled));
   }
 
   Future<bool> _matchesPin(String pin, String salt, String verifier) async =>
@@ -128,6 +128,7 @@ class AccessRepository {
   Future<({String? error, bool decoy})> verify(
     String pin, {
     bool primaryOnly = false,
+    Future<void> Function(int time, List<int> retained)? onPhotoTrigger,
   }) async {
     final record = (await store.read())!;
     if (_throttled(record.retryAt)) {
@@ -143,9 +144,22 @@ class AccessRepository {
     final decoy = !primary && alternate;
     final failures = primary || decoy ? 0 : record.failures + 1;
     final delay = _delay(failures);
+    final logAttempt =
+        record.logFailedPins && !primary && !decoy && !primaryOnly;
+    final attemptTime = _now().millisecondsSinceEpoch;
+    final retained = logAttempt
+        ? [attemptTime, ...record.failedPinTimes.take(49)]
+        : record.failedPinTimes;
     await store.write(
-      record.copyWith(failures: failures, retryAt: _retryAt(delay)),
+      record.copyWith(
+        failures: failures,
+        retryAt: _retryAt(delay),
+        failedPinTimes: retained,
+      ),
     );
+    if (logAttempt && record.captureFailedPins && failures % 5 == 0) {
+      await onPhotoTrigger?.call(attemptTime, retained);
+    }
     return (
       error: primary || decoy
           ? null
@@ -153,6 +167,21 @@ class AccessRepository {
           ? 'Incorrect PIN.'
           : 'Too many attempts. Try again in ${delay}s.',
       decoy: decoy,
+    );
+  }
+
+  Future<void> updateIntruderLog({
+    bool? enabled,
+    bool? photos,
+    bool clear = false,
+  }) async {
+    final record = (await store.read())!;
+    await store.write(
+      record.copyWith(
+        logFailedPins: enabled,
+        captureFailedPins: enabled == false ? false : photos,
+        failedPinTimes: clear ? const [] : null,
+      ),
     );
   }
 

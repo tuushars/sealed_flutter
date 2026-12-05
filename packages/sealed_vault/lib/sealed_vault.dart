@@ -5,3 +5,7 @@ export 'services/vault_picker.dart';
 export 'services/vault_repository.dart';
 export 'store/vault_cubit.dart';
 export 'store/vault_item.dart';
+export 'store/vault_sessions.dart';
+export 'screens/vaults_screen.dart';
+export 'services/vault_record_store.dart';
+export 'widgets/vault_record_screens.dart';

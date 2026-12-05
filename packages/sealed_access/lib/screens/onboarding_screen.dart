@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 
 import '../store/access_bloc.dart';
 import '../utils/access_dispatch.dart';
@@ -49,7 +50,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Row(
               children: [
                 for (var index = 0; index < 3; index++)
-                  Container(
+                  AnimatedContainer(
+                    curve: SealedMotion.settling,
+                    duration: SealedMotion.duration(
+                      context,
+                      SealedMotion.change,
+                    ),
                     margin: const EdgeInsets.only(right: 6),
                     width: index == _step ? 24 : 8,
                     height: 4,
@@ -70,28 +76,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const Text('Final step', style: TextStyle(color: accessMuted)),
         ],
       ),
-      center: Column(
-        children: [
-          if (_step == 0)
-            const AccessEmblem(Icons.smartphone, ornament: Icons.wifi_off)
-          else if (_step == 1)
-            const AccessEmblem(Icons.face_unlock_outlined)
-          else ...[
-            const AccessFeatureCard(
-              Icons.layers_outlined,
-              'Decoy Vault',
-              'Open an alternate space with a secondary PIN',
-            ),
-            const SizedBox(height: 12),
-            const AccessFeatureCard(
-              Icons.key_outlined,
-              'Local Recovery',
-              'Reset your PIN with a saved recovery code',
-            ),
+      center: SealedReveal(
+        key: ValueKey(_step),
+        child: Column(
+          children: [
+            if (_step == 0)
+              const AccessEmblem(Icons.smartphone, ornament: Icons.wifi_off)
+            else if (_step == 1)
+              const AccessEmblem(Icons.face_unlock_outlined)
+            else ...[
+              const AccessFeatureCard(
+                Icons.layers_outlined,
+                'Decoy Vault',
+                'Open an alternate space with a secondary PIN',
+              ),
+              const SizedBox(height: 12),
+              const AccessFeatureCard(
+                Icons.key_outlined,
+                'Local Recovery',
+                'Reset your PIN with a saved recovery code',
+              ),
+            ],
+            const SizedBox(height: 32),
+            copy,
           ],
-          const SizedBox(height: 32),
-          copy,
-        ],
+        ),
       ),
       bottom: FilledButton(
         onPressed: _next,

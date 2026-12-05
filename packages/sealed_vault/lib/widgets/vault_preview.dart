@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:video_player/video_player.dart';
 
@@ -19,10 +20,38 @@ class VaultPreview extends StatefulWidget {
   final VaultRepository repository;
 
   @override
-  State<VaultPreview> createState() => VaultPreviewState();
+  State<VaultPreview> createState() => _VaultPreviewState();
 }
 
-class VaultPreviewState extends State<VaultPreview> {
+class _VaultPreviewState extends State<VaultPreview> {
+  int _attempt = 0;
+
+  @override
+  Widget build(BuildContext context) => _PreviewAttempt(
+    key: ValueKey((widget.item.id, _attempt)),
+    item: widget.item,
+    repository: widget.repository,
+    onRetry: () => setState(() => _attempt++),
+  );
+}
+
+class _PreviewAttempt extends StatefulWidget {
+  const _PreviewAttempt({
+    required super.key,
+    required this.item,
+    required this.repository,
+    required this.onRetry,
+  });
+
+  final VaultItem item;
+  final VaultRepository repository;
+  final VoidCallback onRetry;
+
+  @override
+  State<_PreviewAttempt> createState() => _PreviewAttemptState();
+}
+
+class _PreviewAttemptState extends State<_PreviewAttempt> {
   MemoryImage? _photo;
   String? _text;
   PdfControllerPinch? _pdf;
@@ -136,10 +165,28 @@ class VaultPreviewState extends State<VaultPreview> {
     unawaited(video.seekTo(Duration(milliseconds: target)));
   }
 
+  Widget _error(String message) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.broken_image_outlined, size: 32),
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+          TextButton(onPressed: widget.onRetry, child: const Text('Try again')),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (_failed) {
-      return const Center(child: Text('This file couldn’t be opened.'));
+      return _error('This file couldn’t be opened.');
     }
     if (_photo case final photo?) {
       return SizedBox.expand(
@@ -149,7 +196,7 @@ class VaultPreviewState extends State<VaultPreview> {
             fit: BoxFit.contain,
             semanticLabel: widget.item.name,
             errorBuilder: (_, _, _) =>
-                const Center(child: Text('This image couldn’t be displayed.')),
+                _error('This image couldn’t be displayed.'),
           ),
         ),
       );
@@ -172,70 +219,89 @@ class VaultPreviewState extends State<VaultPreview> {
     if (video != null && video.value.isInitialized) {
       return ValueListenableBuilder(
         valueListenable: video,
-        builder: (_, value, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: AspectRatio(
-                  aspectRatio: value.aspectRatio,
-                  child: VideoPlayer(video),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+        child: VideoPlayer(video),
+        builder: (_, value, player) => value.hasError
+            ? _error('This video couldn’t be played.')
+            : Center(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    VideoProgressIndicator(video, allowScrubbing: true),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(_videoTime(value.position)),
-                        Text(_videoTime(value.duration)),
-                      ],
+                    Flexible(
+                      child: AspectRatio(
+                        aspectRatio: value.aspectRatio,
+                        child: player,
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        vaultAction(
-                          value.volume == 0
-                              ? Icons.volume_off_outlined
-                              : Icons.volume_up_outlined,
-                          value.volume == 0 ? 'Unmute audio' : 'Mute audio',
-                          () => video.setVolume(value.volume == 0 ? 1 : 0),
-                        ),
-                        IconButton(
-                          tooltip: 'Rewind 10 seconds',
-                          onPressed: () => _seek(video, value, -10),
-                          icon: const Icon(Icons.replay_10),
-                        ),
-                        IconButton(
-                          style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xFF35C58B),
-                            foregroundColor: const Color(0xFF062417),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                      child: Column(
+                        children: [
+                          VideoProgressIndicator(video, allowScrubbing: true),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(_videoTime(value.position)),
+                              Text(_videoTime(value.duration)),
+                            ],
                           ),
-                          tooltip: value.isPlaying ? 'Pause' : 'Play',
-                          onPressed: value.isPlaying ? video.pause : video.play,
-                          icon: Icon(
-                            value.isPlaying ? Icons.pause : Icons.play_arrow,
+                          const SizedBox(height: 12),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              vaultAction(
+                                value.volume == 0
+                                    ? Icons.volume_off_outlined
+                                    : Icons.volume_up_outlined,
+                                value.volume == 0
+                                    ? 'Unmute audio'
+                                    : 'Mute audio',
+                                () =>
+                                    video.setVolume(value.volume == 0 ? 1 : 0),
+                              ),
+                              IconButton(
+                                tooltip: 'Rewind 10 seconds',
+                                onPressed: () => _seek(video, value, -10),
+                                icon: const Icon(Icons.replay_10),
+                              ),
+                              IconButton(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFF35C58B),
+                                  foregroundColor: const Color(0xFF062417),
+                                ),
+                                tooltip: value.isPlaying ? 'Pause' : 'Play',
+                                onPressed: value.isPlaying
+                                    ? video.pause
+                                    : video.play,
+                                icon: AnimatedSwitcher(
+                                  duration: SealedMotion.duration(
+                                    context,
+                                    SealedMotion.pressIn,
+                                  ),
+                                  child: Icon(
+                                    value.isPlaying
+                                        ? Icons.pause
+                                        : Icons.play_arrow,
+                                    key: ValueKey(value.isPlaying),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Forward 10 seconds',
+                                onPressed: () => _seek(video, value, 10),
+                                icon: const Icon(Icons.forward_10),
+                              ),
+                            ],
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Forward 10 seconds',
-                          onPressed: () => _seek(video, value, 10),
-                          icon: const Icon(Icons.forward_10),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
       );
     }
-    return const Center(child: CircularProgressIndicator());
+    return const Center(
+      child: CircularProgressIndicator(semanticsLabel: 'Opening file'),
+    );
   }
 }

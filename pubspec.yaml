@@ -8,6 +8,9 @@ workspace:
   - apps/sealed
   - packages/sealed_access
   - packages/sealed_vault
+  - packages/sealed_ui
+  - packages/sealed_passwords
+  - packages/sealed_notes
 
 dev_dependencies:
   flutter_lints: ^6.0.0

@@ -19,11 +19,16 @@ enum AccessAction {
   createPin,
   skipBiometrics,
   useBiometrics,
+  enableBiometrics,
+  disableBiometrics,
   unlock,
   setDecoy,
   createRecovery,
   recover,
   erase,
+  setIntruderLogging,
+  setPhotoCapture,
+  clearIntruderLog,
   lock,
 }
 
@@ -40,6 +45,10 @@ class AccessState {
     this.busy = false,
     this.biometric = false,
     this.hasRecovery = false,
+    this.logFailedPins = false,
+    this.captureFailedPins = false,
+    this.capturing = false,
+    this.failedPinTimes = const [],
     this.decoy = false,
     this.recoveryCode,
     this.notice,
@@ -51,6 +60,10 @@ class AccessState {
   final bool busy;
   final bool biometric;
   final bool hasRecovery;
+  final bool logFailedPins;
+  final bool captureFailedPins;
+  final bool capturing;
+  final List<int> failedPinTimes;
   final bool decoy;
   final String? recoveryCode;
   final String? notice;
@@ -59,14 +72,22 @@ class AccessState {
 }
 
 class AccessBloc extends Bloc<AccessEvent, AccessState> {
-  AccessBloc(this._repository, {required this._eraseVaults})
-    : super(const AccessState(AccessStage.loading)) {
+  AccessBloc(
+    this._repository, {
+    required this._eraseVaults,
+    this._capturePhoto,
+    this._authorizePhotos,
+    this._clearPhotos,
+  }) : super(const AccessState(AccessStage.loading)) {
     on<AccessEvent>(_handle);
     add(const AccessEvent(AccessAction.start));
   }
 
   final AccessRepository _repository;
   final Future<void> Function() _eraseVaults;
+  final Future<void> Function(int, List<int>)? _capturePhoto;
+  final Future<bool> Function()? _authorizePhotos;
+  final Future<void> Function()? _clearPhotos;
 
   Future<void> _finishErase() async {
     await _eraseVaults();
@@ -97,7 +118,12 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
     if (_running) return;
     if (previous.decoy &&
         (event.action == AccessAction.setDecoy ||
-            event.action == AccessAction.createRecovery)) {
+            event.action == AccessAction.createRecovery ||
+            event.action == AccessAction.setIntruderLogging ||
+            event.action == AccessAction.clearIntruderLog ||
+            event.action == AccessAction.setPhotoCapture ||
+            event.action == AccessAction.enableBiometrics ||
+            event.action == AccessAction.disableBiometrics)) {
       return;
     }
     final expected = switch (event.action) {
@@ -114,7 +140,12 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
       AccessAction.recover ||
       AccessAction.erase => {AccessStage.locked},
       AccessAction.setDecoy ||
-      AccessAction.createRecovery => {AccessStage.open},
+      AccessAction.createRecovery ||
+      AccessAction.setIntruderLogging ||
+      AccessAction.clearIntruderLog ||
+      AccessAction.setPhotoCapture ||
+      AccessAction.enableBiometrics ||
+      AccessAction.disableBiometrics => {AccessStage.open},
       AccessAction.lock => <AccessStage>{},
     };
     if (!expected.contains(previous.stage)) return;
@@ -127,6 +158,9 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
         biometric: previous.biometric,
         hasRecovery: previous.hasRecovery,
         decoy: previous.decoy,
+        logFailedPins: previous.logFailedPins,
+        captureFailedPins: previous.captureFailedPins,
+        failedPinTimes: previous.failedPinTimes,
         result: event.action,
       ),
     );
@@ -139,6 +173,9 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
       String? error,
       String? notice,
       String? recoveryCode,
+      bool? logFailedPins,
+      bool? captureFailedPins,
+      List<int>? failedPinTimes,
     }) {
       final enabled = biometric ?? previous.biometric;
       final recoveryAvailable = hasRecovery ?? previous.hasRecovery;
@@ -159,6 +196,15 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
           biometric: enabled,
           hasRecovery: recoveryAvailable,
           decoy: stage == AccessStage.open && (decoy ?? previous.decoy),
+          logFailedPins:
+              stage == AccessStage.open &&
+              (logFailedPins ?? previous.logFailedPins),
+          captureFailedPins:
+              stage == AccessStage.open &&
+              (captureFailedPins ?? previous.captureFailedPins),
+          failedPinTimes: stage == AccessStage.open
+              ? (failedPinTimes ?? previous.failedPinTimes)
+              : const [],
           error: error,
           notice: notice,
           recoveryCode: recoveryCode,
@@ -197,9 +243,31 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
         case AccessAction.skipBiometrics:
           finish(AccessStage.open, biometric: false);
         case AccessAction.unlock:
-          final result = await _repository.verify(event.pin);
+          final result = await _repository.verify(
+            event.pin,
+            onPhotoTrigger: (time, retained) async {
+              final capture = _capturePhoto;
+              if (capture == null || generation != _lockGeneration) return;
+              emit(
+                AccessState(
+                  AccessStage.locked,
+                  busy: true,
+                  capturing: true,
+                  biometric: previous.biometric,
+                  hasRecovery: previous.hasRecovery,
+                ),
+              );
+              await capture(time, retained);
+            },
+          );
+          final log = result.error == null && !result.decoy
+              ? await _repository.store.read()
+              : null;
           finish(
             result.error == null ? AccessStage.open : AccessStage.locked,
+            logFailedPins: log?.logFailedPins,
+            captureFailedPins: log?.captureFailedPins,
+            failedPinTimes: log?.failedPinTimes,
             error: result.error,
             decoy: result.decoy,
           );
@@ -228,10 +296,73 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
                 ? 'PIN reset. Unlock with your new PIN.'
                 : null,
           );
+        case AccessAction.setIntruderLogging:
+        case AccessAction.clearIntruderLog:
+        case AccessAction.setPhotoCapture:
+          final changingPhotos = event.action == AccessAction.setPhotoCapture;
+          final enablingPhotos = changingPhotos && event.pin == 'enabled';
+          if (enablingPhotos &&
+              (!previous.logFailedPins ||
+                  !((await _authorizePhotos?.call()) ?? false))) {
+            finish(
+              AccessStage.open,
+              error: 'Allow camera access to enable photos.',
+            );
+            return;
+          }
+          if (generation != _lockGeneration) {
+            finish(AccessStage.open);
+            return;
+          }
+          if (event.action == AccessAction.clearIntruderLog) {
+            await _clearPhotos?.call();
+          }
+          await _repository.updateIntruderLog(
+            photos: changingPhotos ? enablingPhotos : null,
+            enabled: event.action == AccessAction.setIntruderLogging
+                ? event.pin == 'enabled'
+                : null,
+            clear: event.action == AccessAction.clearIntruderLog,
+          );
+          final record = (await _repository.store.read())!;
+          finish(
+            AccessStage.open,
+            logFailedPins: record.logFailedPins,
+            captureFailedPins: record.captureFailedPins,
+            failedPinTimes: record.failedPinTimes,
+          );
         case AccessAction.erase:
           await _repository.store.markErasePending();
           await _finishErase();
           finish(AccessStage.onboarding, biometric: false, hasRecovery: false);
+        case AccessAction.enableBiometrics:
+          if (!await _repository.store.hasBiometrics()) {
+            finish(
+              AccessStage.open,
+              error: 'Set up Face ID or fingerprint unlock in your device settings first.',
+            );
+            return;
+          }
+          if (generation != _lockGeneration) {
+            finish(AccessStage.open);
+            return;
+          }
+          if (!await _repository.store.authenticate()) {
+            finish(
+              AccessStage.open,
+              error: 'Biometric verification did not complete.',
+            );
+            return;
+          }
+          if (generation != _lockGeneration) {
+            finish(AccessStage.open);
+            return;
+          }
+          await _repository.setBiometrics(true);
+          finish(AccessStage.open, biometric: true);
+        case AccessAction.disableBiometrics:
+          await _repository.setBiometrics(false);
+          finish(AccessStage.open, biometric: false);
         case AccessAction.useBiometrics:
           final enrolling = previous.stage == AccessStage.biometricSetup;
           if ((!enrolling && !previous.biometric) ||
@@ -246,8 +377,16 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
             finish(previous.stage);
             return;
           }
-          if (enrolling) await _repository.enableBiometrics();
-          finish(AccessStage.open, biometric: true);
+          if (enrolling) await _repository.setBiometrics(true);
+          final record = (await _repository.store.read())!;
+          finish(
+            AccessStage.open,
+            biometric: true,
+            logFailedPins: record.logFailedPins,
+            captureFailedPins: record.captureFailedPins,
+            failedPinTimes: record.failedPinTimes,
+          );
+
         case AccessAction.lock:
           break;
       }
@@ -257,7 +396,9 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
                 event.action == AccessAction.erase)
             ? AccessStage.unavailable
             : previous.stage,
-        error: event.action == AccessAction.useBiometrics
+        error:
+            (event.action == AccessAction.useBiometrics ||
+                event.action == AccessAction.enableBiometrics)
             ? 'Biometrics are unavailable. You can use your PIN.'
             : erasing
             ? 'Sealed couldn’t finish erasing the vault. Try again to continue.'

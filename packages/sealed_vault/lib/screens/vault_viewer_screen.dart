@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sealed_ui/sealed_ui.dart';
 
 import '../store/vault_cubit.dart';
 import '../store/vault_item.dart';
@@ -58,6 +59,7 @@ class VaultViewerScreen extends StatelessWidget {
   Future<void> _confirmDelete(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
+      animationStyle: SealedMotion.overlay(context),
       builder: (dialog) => AlertDialog(
         title: const Text('Delete from Sealed?'),
         content: const Text(

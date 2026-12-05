@@ -1,8 +1,12 @@
 package com.example.sealed_flutter
 
+import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.WindowManager
@@ -15,6 +19,12 @@ import java.io.IOException
 
 class MainActivity : FlutterFragmentActivity() {
     private var pickerResult: MethodChannel.Result? = null
+
+    private var cameraPermissionResult: MethodChannel.Result? = null
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraPermissionResult?.success(granted)
+        cameraPermissionResult = null
+    }
 
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { response ->
         val completion = pickerResult ?: return@registerForActivityResult
@@ -51,6 +61,30 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        configureLauncherIcons(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sealed/intruder_camera")
+            .setMethodCallHandler { call, result ->
+                val granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                when (call.method) {
+                    "authorized" -> result.success(granted)
+                    "authorize" -> {
+                        if (granted) {
+                            result.success(true)
+                        } else if (cameraPermissionResult != null) {
+                            result.success(false)
+                        } else {
+                            cameraPermissionResult = result
+                            try {
+                                cameraPermission.launch(Manifest.permission.CAMERA)
+                            } catch (_: Exception) {
+                                cameraPermissionResult = null
+                                result.success(false)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sealed/private_storage")
             .setMethodCallHandler { call, result ->
                 if (call.method != "pickFiles") {
@@ -72,6 +106,58 @@ class MainActivity : FlutterFragmentActivity() {
                         pickerResult = null
                         result.error("picker_unavailable", "The file picker is unavailable.", null)
                     }
+                }
+            }
+    }
+
+    private fun configureLauncherIcons(engine: FlutterEngine) {
+        val namespace = MainActivity::class.java.name.substringBeforeLast('.')
+        val icons = listOf("sealed", "calculator", "health", "clock", "calendar")
+            .associateWith { ComponentName(packageName, "$namespace.Launcher${it.replaceFirstChar { c -> c.uppercaseChar() }}") }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "sealed/launcher_icon")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "current" -> result.success(icons.entries.firstOrNull { (name, component) ->
+                        when (packageManager.getComponentEnabledSetting(component)) {
+                            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> name == "sealed"
+                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                            else -> false
+                        }
+                    }?.key ?: "sealed")
+                    "select" -> {
+                        val name = call.arguments as? String
+                        val selected = name?.let(icons::get)
+                        if (selected == null) {
+                            result.error("unknown_icon", null, null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val keepRunning = PackageManager.DONT_KILL_APP
+                            val enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                packageManager.setComponentEnabledSettings(icons.values.map { component ->
+                                    PackageManager.ComponentEnabledSetting(
+                                        component,
+                                        if (component == selected) enabled else disabled,
+                                        keepRunning,
+                                    )
+                                })
+                            } else {
+                                // Enable the replacement first so the launcher always has an entry.
+                                packageManager.setComponentEnabledSetting(selected, enabled, keepRunning)
+                                for (component in icons.values) {
+                                    if (component != selected) {
+                                        packageManager.setComponentEnabledSetting(component, disabled, keepRunning)
+                                    }
+                                }
+                            }
+                            result.success(null)
+                        } catch (_: Exception) {
+                            result.error("icon_change_failed", null, null)
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }
