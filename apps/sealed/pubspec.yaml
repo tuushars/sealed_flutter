@@ -1,0 +1,38 @@
+name: sealed_flutter
+description: A local-first personal privacy vault for Android and iOS.
+publish_to: 'none'
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  auto_route: ^11.1.0
+  flutter_bloc: ^9.1.1
+  material_ui: ^1.1.0
+  sealed_access: ^0.1.0
+  sealed_vault: ^0.1.0
+
+dev_dependencies:
+  uuid: ^4.6.0
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  file_selector: ^1.1.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  auto_route_generator: ^10.5.0
+  build_runner: ^2.15.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/Inter-OFL.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf

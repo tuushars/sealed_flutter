@@ -1,0 +1,145 @@
+# Sealed app and development status
+
+Sealed is a local-first privacy vault for photos, videos, PDFs, and text files.
+It targets Android API 24 and later, and iOS 15 and later. The Stitch export
+is the visual reference for the app. The Flutter layouts follow the export's
+Obsidian and Emerald palette, bundled Inter typography, onboarding structure,
+PIN keypad, dashboard cards, and bottom navigation. Screen layouts display real
+vault data and expose the actions currently supported by the app.
+
+## Last feature completed
+
+**Phase 2 privacy and recovery.** An alternate PIN opens a separate vault with
+its own catalog, files, and encryption key. The main vault's Privacy Settings
+can issue a one-time recovery code. A valid code resets the main PIN on that
+device and preserves the vault. Generate and save a new code after using one.
+Recovery requires an existing code and the original device's vault data.
+
+## Latest recovery update
+
+**Forgot PIN?** shows the recovery form only when a recovery code exists.
+A valid code resets the main PIN, preserves vault files, and consumes the code.
+If a code is lost or was never set up, users can cancel or choose to erase
+Sealed. The warning requires typing `ERASE` and pressing **Erase all vault
+data**. This removes the main and alternate vault contents, their encryption
+keys, and Sealed access settings on the device. Originals outside Sealed stay
+in place. If an authorized erase is interrupted, Sealed retries it before
+allowing access or creating a new vault.
+
+## Latest import update
+
+The import sheet offers **Gallery** for photos and videos, **Camera** for
+taking a photo, and **Browse files** for the system file browser. All three
+use the encrypted importer. Sealed imports camera captures from an app-managed
+temporary file and keeps the encrypted vault copy.
+
+## Latest architecture change
+
+Moved the mobile app to `apps/sealed` and split the access and vault features
+into `packages/sealed_access` and `packages/sealed_vault`. Melos now bootstraps
+the workspace, regenerates routes, runs analysis, and runs Flutter tests.
+
+## Latest UI revision
+
+Rebuilt splash, onboarding, PIN setup and unlock, and biometric setup using
+Stitch screens 01–05 as the references. The dashboard, category views, and
+import sheet follow screens 06–10. Viewer headers and video controls, the
+decoy settings panel, and recovery key form also use their corresponding
+Stitch screens. The Stitch sample files and controls for future phases are
+design references.
+
+## Roadmap
+
+| Phase | Status | Scope |
+| --- | --- | --- |
+| 0 · Planning | Foundation in place | Stitch UX, BLoC, auto_route, SQLite, secure local authentication, and freemium with future IAP and ads |
+| 1 · MVP | Implemented | PIN, biometrics, import, encrypted local storage, filtered gallery, in-app viewers, and confirmed deletion |
+| 2 · Privacy | Implemented | Background auto-lock, app-switcher protection, alternate PIN and decoy vault, and one-time recovery |
+| 3 · Premium | Planned | Multiple user-managed vaults, intruder detection, premium features, IAP, and ads |
+| 4 · Polish | Planned | Animations, performance, accessibility, error states, and expanded testing |
+| 5 · Launch | Planned | App icon, screenshots, listings, privacy policy, and store release |
+
+## Using the vault
+
+1. Complete onboarding, choose a six-digit PIN, and optionally enable biometric unlock.
+2. Choose **Import files**, then **Gallery**, **Camera**, or **Browse files**.
+   Sealed supports JPG, PNG, GIF, WebP, HEIC, HEIF, MP4, MOV, M4V, PDF, and TXT.
+   The limit is 32 MB per file. Image decoding and video playback depend on
+   the device codecs.
+3. Filter by **Photos**, **Videos**, or **Documents**, then open a file to preview
+   it. The Photos view shows thumbnails. **Delete file** asks for confirmation
+   and removes the copy inside Sealed.
+4. Open **Privacy settings** in the main vault to set the alternate PIN or issue
+   a recovery code. Lock the app and enter the alternate PIN to populate the
+   separate vault. Device biometrics open the main vault.
+5. To reset a forgotten PIN, choose **Forgot PIN?** on the unlock screen.
+   Enter the saved recovery code and choose a new main PIN. If biometrics
+   are enabled, you can also return to the unlock screen and try them before
+   deciding whether to erase the vault.
+
+If an Android picker backgrounds Sealed, the vault locks. A selection
+continues importing to the vault where the picker was opened while Sealed is
+still running. If Android stops Sealed during selection, open the original
+vault and choose the media again. The original gallery and file selections
+stay in their original locations.
+
+## Architecture and storage
+
+- The Melos workspace links three private packages with one dependency lockfile.
+  `apps/sealed/lib/main.dart` wires the app lifecycle and vault sessions, and
+  `apps/sealed/lib/app_router.dart` owns navigation. `packages/sealed_access`
+  owns onboarding, authentication, privacy settings, and recovery.
+  `packages/sealed_vault` owns the catalog, gallery, and viewers.
+- Each feature package groups its implementation under `lib/screens`,
+  `lib/widgets`, `lib/services`, `lib/store`, and `lib/utils`. Route adapters in
+  the app pass navigation callbacks to feature screens.
+- Flutter BLoC manages access, and a separate Cubit manages each vault's file
+  operations. Protected pages check the current access session before rendering.
+- The versioned access record stores salted PBKDF2-HMAC-SHA256 PIN verifiers,
+  biometric preference, a recovery-code verifier, and retry counters in device
+  secure storage. Recovery codes have 128 bits of randomness and are shown once.
+  PIN and recovery throttles persist across restarts.
+- SQLite stores encrypted filenames, metadata, and thumbnails. File contents
+  are stored as AES-256-GCM encrypted payloads in application-private storage.
+  A random encryption key per vault is kept in Keychain or Android
+  Keystore-backed secure storage. iOS marks the storage directory as excluded
+  from backup. Android application backup is disabled.
+- The vault locks when backgrounded. Android uses a secure window and iOS covers
+  task-switcher snapshots. iOS can still capture active screenshots.
+- Native import and playback can need temporary plaintext in the private app
+  sandbox. Sealed removes known picker copies after processing and clears its
+  Android import and playback staging directories at launch. Video and Android
+  PDF preview files are removed when the viewer closes. Originals are outside
+  Sealed's control.
+
+## Future sync
+
+Keep the SQLite catalog behind `VaultRepository`. Record IDs are generated on
+the device and survive reopening. Future sync will need a versioned change
+protocol, tombstones, conflict rules, and encrypted transfer with a separate
+cross-device key design. The vault currently works offline. Credentials, device
+biometrics, and recovery codes are device-local.
+
+## Run and verify
+
+```sh
+flutter pub get
+dart run melos bootstrap
+dart run melos run generate
+dart run melos run analyze
+dart run melos run test
+cd apps/sealed
+flutter test integration_test/vault_repository_test.dart -d <device-id>
+flutter run
+```
+
+The storage integration test checks encryption at rest, catalog persistence,
+delete behavior, and isolation on a mobile simulator or device. Test native
+biometric prompts, system pickers, playback codecs, and task-switcher snapshots
+on physical Android and iOS devices.
+
+Melos bootstrap and route generation succeeded. Workspace analysis, nine
+Flutter tests, and the encrypted-storage integration test passed, including deletion of isolated fixture vaults.
+The iOS simulator build succeeded. The Android activity passed a
+standalone Kotlin compilation check. Full Android APK verification is pending
+because the project's Gradle distribution download timed out.

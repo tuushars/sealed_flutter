@@ -1,0 +1,17 @@
+name: sealed_access
+description: Sealed onboarding, local authentication, and privacy settings.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cryptography: ^2.7.0
+  flutter_bloc: ^9.1.1
+  flutter_secure_storage: ^10.0.0
+  local_auth: ^3.0.0
+  material_ui: ^1.1.0

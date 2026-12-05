@@ -1,0 +1,26 @@
+name: sealed_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.2
+
+workspace:
+  - apps/sealed
+  - packages/sealed_access
+  - packages/sealed_vault
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  melos: ^8.0.0
+
+melos:
+  scripts:
+    analyze:
+      description: Analyze the application and feature packages.
+      run: flutter analyze --no-pub
+    test:
+      description: Run Flutter tests in workspace packages with test directories.
+      run: dart run melos exec --dir-exists=test -- flutter test --no-pub
+    generate:
+      description: Regenerate the application's auto_route routes.
+      run: dart run melos exec --scope=sealed_flutter -- dart run build_runner build
