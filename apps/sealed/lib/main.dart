@@ -147,6 +147,7 @@ class _SealedAppState extends State<SealedApp> with WidgetsBindingObserver {
           },
           child: MaterialApp.router(
             title: 'Sealed',
+            scrollBehavior: const SealedScrollBehavior(),
             debugShowCheckedModeBanner: false,
             routerConfig: _router.config(
               deepLinkBuilder: (_) => DeepLink.defaultPath,

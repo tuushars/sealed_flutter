@@ -73,6 +73,24 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a quick tap leaves visible feedback without delaying the action',
+    (tester) async {
+      var taps = 0;
+      await mount(tester, () => taps++);
+      await tester.tap(label);
+      expect(taps, 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(
+        tester.widget<Transform>(transform).transform.storage[0],
+        lessThan(1),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<Transform>(transform).transform.storage[0], 1);
+    },
+  );
+
   testWidgets('Reduce Motion skips scaling and keeps the tap active', (
     tester,
   ) async {

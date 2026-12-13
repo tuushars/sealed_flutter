@@ -35,84 +35,86 @@ class VaultRecordListScreen extends StatelessWidget {
           if (await onEdit(id) == true) await cubit.load();
         }
 
-        return Scaffold(
-          appBar: AppBar(title: Text(title)),
-          floatingActionButton: SealedPress(
-            child: FloatingActionButton.extended(
-              heroTag: null,
-              onPressed: () => edit(null),
-              icon: const Icon(Icons.add),
-              label: Text('New $singular'),
+        return SealedLoadingOverlay(
+          busy: state.loading,
+          semanticsLabel: 'Loading $title',
+          child: Scaffold(
+            appBar: AppBar(title: Text(title)),
+            floatingActionButton: SealedPress(
+              child: FloatingActionButton.extended(
+                heroTag: null,
+                onPressed: () => edit(null),
+                icon: const Icon(Icons.add),
+                label: Text('New $singular'),
+              ),
             ),
-          ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
-              children: [
-                if (state.loading)
-                  LinearProgressIndicator(semanticsLabel: 'Loading $title'),
-                if (state.failed)
-                  ListTile(
-                    title: const Text('Sealed couldn’t load these entries.'),
-                    trailing: TextButton(
-                      onPressed: cubit.load,
-                      child: const Text('Try again'),
+            body: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                children: [
+                  if (state.failed)
+                    ListTile(
+                      title: const Text('Sealed couldn’t load these entries.'),
+                      trailing: TextButton(
+                        onPressed: cubit.load,
+                        child: const Text('Try again'),
+                      ),
                     ),
-                  ),
-                if (!state.loading && !state.failed && state.entries.isEmpty)
-                  vaultPanel(
+                  if (!state.loading && !state.failed && state.entries.isEmpty)
+                    vaultPanel(
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            Icon(
+                              icon,
+                              color: Theme.of(context).colorScheme.primary,
+                              size: 36,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'No ${title.toLowerCase()} yet',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Add a $singular to keep it in this vault.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  for (final entry in state.entries)
                     Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          Icon(
+                      key: ValueKey(entry.id),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: vaultPanel(
+                        ListTile(
+                          leading: Icon(
                             icon,
                             color: Theme.of(context).colorScheme.primary,
-                            size: 36,
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No ${title.toLowerCase()} yet',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          title: Text(
+                            entry.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Add a $singular to keep it in this vault.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
+                          subtitle: entry.subtitle.isEmpty
+                              ? null
+                              : Text(
+                                  entry.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => edit(entry.id),
+                        ),
+                        interactive: true,
                       ),
                     ),
-                  ),
-                for (final entry in state.entries)
-                  Padding(
-                    key: ValueKey(entry.id),
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: vaultPanel(
-                      ListTile(
-                        leading: Icon(
-                          icon,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        title: Text(
-                          entry.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: entry.subtitle.isEmpty
-                            ? null
-                            : Text(
-                                entry.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => edit(entry.id),
-                      ),
-                      interactive: true,
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -291,90 +293,93 @@ class _VaultRecordEditorScreenState extends State<VaultRecordEditorScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text('${widget.id == null ? 'New' : 'Edit'} ${widget.singular}'),
-      actions: [
-        if (widget.id != null && _loaded)
-          IconButton(
-            tooltip: 'Delete ${widget.singular}',
-            onPressed: _busy ? null : _delete,
-            icon: const Icon(Icons.delete_outline),
-          ),
-      ],
-    ),
-    body: SafeArea(
-      child: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (_busy) const LinearProgressIndicator(semanticsLabel: 'Working'),
-            if (_error case final error?)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Semantics(liveRegion: true, child: Text(error)),
-              ),
-            if (!_loaded && !_busy)
-              TextButton(onPressed: _load, child: const Text('Try again')),
-            if (_loaded) ...[
-              for (final field in widget.fields)
+  Widget build(BuildContext context) => SealedLoadingOverlay(
+    busy: _busy,
+    semanticsLabel: 'Working',
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text('${widget.id == null ? 'New' : 'Edit'} ${widget.singular}'),
+        actions: [
+          if (widget.id != null && _loaded)
+            IconButton(
+              tooltip: 'Delete ${widget.singular}',
+              onPressed: _busy ? null : _delete,
+              icon: const Icon(Icons.delete_outline),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Form(
+          key: _form,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (_error case final error?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: TextFormField(
-                    controller: _controllers[field.key],
-                    enabled: !_busy,
-                    obscureText: field.secret && !_revealSecret,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    enableIMEPersonalizedLearning: false,
-                    smartDashesType: field.secret
-                        ? SmartDashesType.disabled
-                        : null,
-                    smartQuotesType: field.secret
-                        ? SmartQuotesType.disabled
-                        : null,
-                    maxLength: field.maxLength,
-                    minLines: field.lines,
-                    maxLines: field.lines == 1 ? 1 : null,
-                    keyboardType: field.keyboardType,
-                    decoration: InputDecoration(
-                      labelText: field.label,
-                      alignLabelWithHint: field.lines > 1,
-                      suffixIcon: field.secret
-                          ? IconButton(
-                              tooltip: _revealSecret
-                                  ? 'Hide password'
-                                  : 'Show password',
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(
-                                      () => _revealSecret = !_revealSecret,
-                                    ),
-                              icon: Icon(
-                                _revealSecret
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                              ),
-                            )
-                          : null,
-                    ),
-                    validator: (value) {
-                      final text = value ?? '';
-                      if (field.required &&
-                          (field.secret ? text : text.trim()).isEmpty) {
-                        return 'Enter ${field.label.toLowerCase()}.';
-                      }
-                      return null;
-                    },
-                  ),
+                  child: Semantics(liveRegion: true, child: Text(error)),
                 ),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text('Save ${widget.singular}'),
-              ),
+              if (!_loaded && !_busy)
+                TextButton(onPressed: _load, child: const Text('Try again')),
+              if (_loaded) ...[
+                for (final field in widget.fields)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: TextFormField(
+                      controller: _controllers[field.key],
+                      enabled: !_busy,
+                      obscureText: field.secret && !_revealSecret,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      enableIMEPersonalizedLearning: false,
+                      smartDashesType: field.secret
+                          ? SmartDashesType.disabled
+                          : null,
+                      smartQuotesType: field.secret
+                          ? SmartQuotesType.disabled
+                          : null,
+                      maxLength: field.maxLength,
+                      minLines: field.lines,
+                      maxLines: field.lines == 1 ? 1 : null,
+                      keyboardType: field.keyboardType,
+                      decoration: InputDecoration(
+                        labelText: field.label,
+                        alignLabelWithHint: field.lines > 1,
+                        suffixIcon: field.secret
+                            ? IconButton(
+                                tooltip: _revealSecret
+                                    ? 'Hide password'
+                                    : 'Show password',
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(
+                                        () => _revealSecret = !_revealSecret,
+                                      ),
+                                icon: Icon(
+                                  _revealSecret
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                ),
+                              )
+                            : null,
+                      ),
+                      validator: (value) {
+                        final text = value ?? '';
+                        if (field.required &&
+                            (field.secret ? text : text.trim()).isEmpty) {
+                          return 'Enter ${field.label.toLowerCase()}.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: Text('Save ${widget.singular}'),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),

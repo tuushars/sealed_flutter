@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show AppLifecycleState;
 
@@ -7,7 +8,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart'
     show MaterialApp, ListTile, SwitchListTile, TextField, TextFormField;
 import 'package:sealed_flutter/screens/app_icon_screen.dart';
-import 'package:flutter/widgets.dart' show EditableText;
+import 'package:flutter/widgets.dart' show EditableText, PageView, Offset;
 import 'package:sealed_access/sealed_access.dart';
 import 'package:sealed_flutter/main.dart';
 import 'package:sealed_vault/sealed_vault.dart';
@@ -193,6 +194,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your files never leave your device'), findsOneWidget);
 
+    final pages = find.byType(PageView);
+    await tester.drag(pages, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Step 2 of 3'), findsOneWidget);
+    await tester.drag(pages, const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);
+
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
@@ -209,16 +218,103 @@ void main() {
     expect(find.text('PINs must match.'), findsOneWidget);
   });
 
+  testWidgets('PIN cooldown counts down from the stored deadline', (
+    tester,
+  ) async {
+    var now = DateTime(2026);
+    final store = MemoryAccessStore()
+      ..record = AccessRecord(
+        salt: '',
+        verifier: '',
+        retryAt: now.add(const Duration(seconds: 90)).millisecondsSinceEpoch,
+      );
+    await tester.pumpWidget(
+      SealedApp(
+        repository: AccessRepository(store, now: () => now),
+        vaultRepository: MemoryVaultRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Too many attempts. Try again in 90s.'), findsOneWidget);
+    await tester.tap(find.text('1'));
+    expect(find.bySemanticsLabel('0 of 6 PIN digits entered'), findsOneWidget);
+
+    now = now.add(const Duration(seconds: 89));
+    await tester.pump(const Duration(seconds: 89));
+    expect(find.text('Too many attempts. Try again in 1s.'), findsOneWidget);
+
+    now = now.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Too many attempts'), findsNothing);
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('1 of 6 PIN digits entered'), findsOneWidget);
+  });
+
+  test(
+    'camera permission approval survives a lock during the prompt',
+    () async {
+      final store = MemoryAccessStore()
+        ..record = const AccessRecord(
+          salt: '',
+          verifier: '',
+          biometric: true,
+          logFailedPins: true,
+        )
+        ..authenticated = true;
+      final permission = Completer<bool>();
+      final requested = Completer<void>();
+      final bloc = AccessBloc(
+        AccessRepository(store),
+        eraseVaults: () async {},
+        authorizePhotos: () {
+          requested.complete();
+          return permission.future;
+        },
+      );
+      addTearDown(bloc.close);
+      await bloc.stream.firstWhere(
+        (state) => state.stage == AccessStage.locked,
+      );
+      final opened = bloc.stream.firstWhere(
+        (state) => state.stage == AccessStage.open,
+      );
+      bloc.add(const AccessEvent(AccessAction.useBiometrics));
+      await opened;
+
+      bloc.add(const AccessEvent(AccessAction.setPhotoCapture, 'enabled'));
+      await requested.future;
+      final locked = bloc.stream.firstWhere(
+        (state) => state.stage == AccessStage.locked,
+      );
+      bloc.add(const AccessEvent(AccessAction.lock));
+      await locked;
+      final settled = bloc.stream.firstWhere((state) => !state.busy);
+      permission.complete(true);
+      expect((await settled).stage, AccessStage.locked);
+      expect(store.record!.captureFailedPins, isTrue);
+    },
+  );
+
   testWidgets('returning users start locked and can re-lock after biometrics', (
     tester,
   ) async {
+    final now = DateTime(2026);
+    final retryAt = now.add(const Duration(seconds: 30)).millisecondsSinceEpoch;
     final store = MemoryAccessStore()
-      ..record = const AccessRecord(salt: '', verifier: '', biometric: true)
-      ..available = true
-      ..authenticated = true;
+      ..record = AccessRecord(
+        salt: '',
+        verifier: '',
+        biometric: true,
+        failures: 5,
+        retryAt: retryAt,
+        recoveryRetryAt: retryAt,
+        failedPinTimes: const [1, 2, 3, 4, 5],
+      )
+      ..available = true;
     await tester.pumpWidget(
       SealedApp(
-        repository: AccessRepository(store),
+        repository: AccessRepository(store, now: () => now),
         vaultRepository: MemoryVaultRepository(),
       ),
     );
@@ -227,11 +323,23 @@ void main() {
     await tester.ensureVisible(find.text('Unlock with biometrics'));
     await tester.tap(find.text('Unlock with biometrics'));
     await tester.pumpAndSettle();
+    expect(find.text('Enter Vault PIN'), findsOneWidget);
+    expect(store.record!.retryAt, retryAt);
+    expect(store.record!.failures, 5);
+
+    store.authenticated = true;
+    await tester.tap(find.text('Unlock with biometrics'));
+    await tester.pumpAndSettle();
     expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(store.record!.retryAt, 0);
+    expect(store.record!.failures, 0);
+    expect(store.record!.recoveryRetryAt, retryAt);
+    expect(store.record!.failedPinTimes, [1, 2, 3, 4, 5]);
 
     await tester.tap(find.byTooltip('Lock vault'));
     await tester.pumpAndSettle();
     expect(find.text('Enter Vault PIN'), findsOneWidget);
+    expect(find.textContaining('Too many attempts'), findsNothing);
     await tester.ensureVisible(find.text('Unlock with biometrics'));
     await tester.tap(find.text('Unlock with biometrics'));
     await tester.pumpAndSettle();
@@ -679,7 +787,11 @@ void main() {
     await repository.create('123456');
     expect(await repository.setDecoyPin('123456', '123456'), isNotNull);
     expect(await repository.setDecoyPin('123456', '123457'), isNull);
-    expect(await repository.verify('123457'), (error: null, decoy: true));
+    expect(await repository.verify('123457'), (
+      error: null,
+      decoy: true,
+      retryAt: 0,
+    ));
     expect(
       (await repository.verify('123457', primaryOnly: true)).error,
       'Incorrect PIN.',
@@ -749,8 +861,16 @@ void main() {
       await repository.recover(recovery.recoveryCode!, '345678'),
       'No recovery code was set up.',
     );
-    expect(await repository.verify('234567'), (error: null, decoy: false));
-    expect(await repository.verify('123457'), (error: null, decoy: true));
+    expect(await repository.verify('234567'), (
+      error: null,
+      decoy: false,
+      retryAt: 0,
+    ));
+    expect(await repository.verify('123457'), (
+      error: null,
+      decoy: true,
+      retryAt: 0,
+    ));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
@@ -777,9 +897,11 @@ void main() {
         );
       }
       expect(captured, isEmpty);
+      final fifth = await repository.verify('654321', onPhotoTrigger: capture);
+      expect(fifth.error, contains('30s'));
       expect(
-        (await repository.verify('654321', onPhotoTrigger: capture)).error,
-        contains('30s'),
+        fifth.retryAt,
+        now.add(const Duration(seconds: 30)).millisecondsSinceEpoch,
       );
       expect(captured, [now.millisecondsSinceEpoch]);
 

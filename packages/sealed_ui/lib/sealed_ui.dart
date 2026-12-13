@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,11 +55,21 @@ class SealedPress extends StatefulWidget {
 class _SealedPressState extends State<SealedPress> {
   int? _pointer;
   Offset? _origin;
+  Timer? _minimumPress;
+  bool _released = false;
+
+  @override
+  void dispose() {
+    _minimumPress?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(SealedPress oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled) {
+      _minimumPress?.cancel();
+      _minimumPress = null;
       _pointer = null;
       _origin = null;
     }
@@ -69,6 +81,12 @@ class _SealedPressState extends State<SealedPress> {
         event.buttons != kPrimaryButton) {
       return;
     }
+    _minimumPress?.cancel();
+    _released = false;
+    _minimumPress = Timer(const Duration(milliseconds: 65), () {
+      _minimumPress = null;
+      if (_released) _release(event.pointer);
+    });
     setState(() {
       _pointer = event.pointer;
       _origin = event.position;
@@ -77,6 +95,8 @@ class _SealedPressState extends State<SealedPress> {
 
   void _release(int pointer) {
     if (pointer != _pointer) return;
+    _minimumPress?.cancel();
+    _minimumPress = null;
     setState(() {
       _pointer = null;
       _origin = null;
@@ -86,7 +106,14 @@ class _SealedPressState extends State<SealedPress> {
   @override
   Widget build(BuildContext context) => Listener(
     onPointerDown: _down,
-    onPointerUp: (event) => _release(event.pointer),
+    onPointerUp: (event) {
+      if (event.pointer != _pointer) return;
+      if (_minimumPress?.isActive ?? false) {
+        _released = true;
+      } else {
+        _release(event.pointer);
+      }
+    },
     onPointerCancel: (event) => _release(event.pointer),
     onPointerMove: (event) {
       final origin = _origin;
@@ -156,4 +183,68 @@ class SealedReveal extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps mobile flings and the edge response in the same scroll simulation.
+class SealedScrollBehavior extends MaterialScrollBehavior {
+  const SealedScrollBehavior();
+
+  bool _mobile(BuildContext context) {
+    final platform = getPlatform(context);
+    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  }
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    if (!_mobile(context)) return super.getScrollPhysics(context);
+    return MediaQuery.disableAnimationsOf(context)
+        ? const ClampingScrollPhysics()
+        : const BouncingScrollPhysics();
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => _mobile(context)
+      ? child
+      : super.buildOverscrollIndicator(context, child, details);
+}
+
+/// Covers the current screen while an operation is in progress.
+class SealedLoadingOverlay extends StatelessWidget {
+  const SealedLoadingOverlay({
+    super.key,
+    required this.busy,
+    required this.child,
+    this.semanticsLabel = 'Loading',
+  });
+
+  final bool busy;
+  final Widget child;
+  final String semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeFocus(
+          excluding: busy,
+          child: ExcludeSemantics(excluding: busy, child: child),
+        ),
+        if (busy) ...[
+          const ModalBarrier(color: Colors.black38, dismissible: false),
+          Center(
+            child: Semantics(
+              liveRegion: true,
+              child: CircularProgressIndicator(semanticsLabel: semanticsLabel),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 }

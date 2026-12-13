@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -18,39 +19,19 @@ class IntruderPhotos {
 
   Future<void> capture(int time, List<int> retained) async {
     if (!_foreground) return;
+    var step = 'displaying the camera notice';
     try {
-      if (await _permissions.invokeMethod<bool>('authorized') != true) return;
-      await WidgetsBinding.instance.endOfFrame.timeout(
-        const Duration(seconds: 1),
-      );
+      await WidgetsBinding.instance.endOfFrame;
       if (!_foreground) return;
-      final cameras = await availableCameras();
-      final front = cameras
-          .where((camera) => camera.lensDirection == CameraLensDirection.front)
-          .firstOrNull;
-      if (front == null || !_foreground) return;
-      final controller = CameraController(
-        front,
-        ResolutionPreset.medium,
-        enableAudio: false,
-      );
-      XFile? photo;
-      try {
-        await controller.initialize();
-        if (!_foreground) return;
-        photo = await controller.takePicture();
-        if (!_foreground) return;
-        await _repository.addFile(VaultSource(photo, _name(time)));
-      } finally {
-        try {
-          await controller.dispose();
-        } finally {
-          if (photo != null) {
-            await File(photo.path)
-                .delete()
-                .onError<FileSystemException>((_, _) => File(photo!.path));
-          }
-        }
+      step = 'capturing and saving the security photo';
+      if (Platform.isIOS) {
+        final bytes = await _permissions.invokeMethod<Uint8List>('capture');
+        if (!_foreground || bytes == null || bytes.isEmpty) return;
+        await _repository.addFile(
+          VaultSource(XFile.fromData(bytes), _name(time)),
+        );
+      } else {
+        await _captureWithPlugin(time);
       }
       final retainedNames = retained.map(_name).toSet();
       for (final photo in await _repository.list()) {
@@ -58,8 +39,49 @@ class IntruderPhotos {
           await _repository.delete(photo);
         }
       }
-    } catch (_) {
-      // A denied, unavailable, or interrupted camera never changes the PIN result.
+    } catch (error) {
+      // Keep PIN verification independent from hardware and storage failures.
+      developer.log(
+        'Security photo failed while $step (${error.runtimeType}).',
+        name: 'sealed.intruder',
+      );
+    }
+  }
+
+  Future<void> _captureWithPlugin(int time) async {
+    if (await _permissions.invokeMethod<bool>('authorized') != true) return;
+    if (!_foreground) return;
+    final cameras = await availableCameras();
+    final front = cameras
+        .where((camera) => camera.lensDirection == CameraLensDirection.front)
+        .firstOrNull;
+    if (front == null) {
+      developer.log('Front camera unavailable.', name: 'sealed.intruder');
+      return;
+    }
+    if (!_foreground) return;
+    final controller = CameraController(
+      front,
+      ResolutionPreset.medium,
+      enableAudio: false,
+    );
+    XFile? photo;
+    try {
+      await controller.initialize();
+      if (!_foreground) return;
+      photo = await controller.takePicture();
+      if (!_foreground) return;
+      await _repository.addFile(VaultSource(photo, _name(time)));
+    } finally {
+      try {
+        await controller.dispose();
+      } finally {
+        if (photo != null) {
+          await File(photo.path)
+              .delete()
+              .onError<FileSystemException>((_, _) => File(photo!.path));
+        }
+      }
     }
   }
 

@@ -45,57 +45,65 @@ class _VaultsScreenState extends State<VaultsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Vaults')),
-    body: SafeArea(
-      child: FutureBuilder(
-        future: _profiles,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: TextButton(
-                onPressed: () =>
-                    setState(() => _profiles = widget.sessions.list()),
-                child: const Text('Couldn’t load vaults. Try again'),
-              ),
-            );
-          }
-          final profiles = snapshot.data;
-          if (profiles == null) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              for (final profile in profiles)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: vaultPanel(
-                    ListTile(
-                      leading: const Icon(
-                        Icons.folder_outlined,
-                        color: Color(0xFF35C58B),
-                      ),
-                      title: Text(profile.name),
-                      subtitle: const Text('Protected on device'),
-                      trailing: Icon(
-                        profile.id == widget.sessions.state.id
-                            ? Icons.check_circle_outline
-                            : Icons.chevron_right,
-                      ),
-                      onTap: _creating ? null : () => widget.onSelect(profile),
-                    ),
-                    interactive: !_creating,
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _profiles,
+    builder: (context, snapshot) => SealedLoadingOverlay(
+      busy: snapshot.connectionState != ConnectionState.done,
+      semanticsLabel: 'Loading vaults',
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Vaults')),
+        body: SafeArea(
+          child: Builder(
+            builder: (context) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: TextButton(
+                    onPressed: () =>
+                        setState(() => _profiles = widget.sessions.list()),
+                    child: const Text('Couldn’t load vaults. Try again'),
                   ),
-                ),
-              FilledButton.icon(
-                onPressed: _creating ? null : _create,
-                icon: const Icon(Icons.add),
-                label: const Text('Create New Vault'),
-              ),
-            ],
-          );
-        },
+                );
+              }
+              final profiles = snapshot.data;
+              if (profiles == null) {
+                return const SizedBox.expand();
+              }
+              return ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  for (final profile in profiles)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: vaultPanel(
+                        ListTile(
+                          leading: const Icon(
+                            Icons.folder_outlined,
+                            color: Color(0xFF35C58B),
+                          ),
+                          title: Text(profile.name),
+                          subtitle: const Text('Protected on device'),
+                          trailing: Icon(
+                            profile.id == widget.sessions.state.id
+                                ? Icons.check_circle_outline
+                                : Icons.chevron_right,
+                          ),
+                          onTap: _creating
+                              ? null
+                              : () => widget.onSelect(profile),
+                        ),
+                        interactive: !_creating,
+                      ),
+                    ),
+                  FilledButton.icon(
+                    onPressed: _creating ? null : _create,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Create New Vault'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     ),
   );

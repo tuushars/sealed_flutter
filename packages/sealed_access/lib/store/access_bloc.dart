@@ -48,6 +48,8 @@ class AccessState {
     this.logFailedPins = false,
     this.captureFailedPins = false,
     this.capturing = false,
+    this.retryAt = 0,
+    this.recoveryRetryAt = 0,
     this.failedPinTimes = const [],
     this.decoy = false,
     this.recoveryCode,
@@ -63,6 +65,8 @@ class AccessState {
   final bool logFailedPins;
   final bool captureFailedPins;
   final bool capturing;
+  final int retryAt;
+  final int recoveryRetryAt;
   final List<int> failedPinTimes;
   final bool decoy;
   final String? recoveryCode;
@@ -84,6 +88,7 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
   }
 
   final AccessRepository _repository;
+  int get nowMilliseconds => _repository.nowMilliseconds;
   final Future<void> Function() _eraseVaults;
   final Future<void> Function(int, List<int>)? _capturePhoto;
   final Future<bool> Function()? _authorizePhotos;
@@ -108,6 +113,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
           AccessState(
             AccessStage.locked,
             busy: previous.busy,
+            retryAt: previous.retryAt,
+            recoveryRetryAt: previous.recoveryRetryAt,
             biometric: previous.biometric,
             hasRecovery: previous.hasRecovery,
           ),
@@ -155,6 +162,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
       AccessState(
         previous.stage,
         busy: true,
+        retryAt: previous.retryAt,
+        recoveryRetryAt: previous.recoveryRetryAt,
         biometric: previous.biometric,
         hasRecovery: previous.hasRecovery,
         decoy: previous.decoy,
@@ -175,6 +184,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
       String? recoveryCode,
       bool? logFailedPins,
       bool? captureFailedPins,
+      int? retryAt,
+      int? recoveryRetryAt,
       List<int>? failedPinTimes,
     }) {
       final enabled = biometric ?? previous.biometric;
@@ -184,6 +195,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
         emit(
           AccessState(
             AccessStage.locked,
+            retryAt: retryAt ?? previous.retryAt,
+            recoveryRetryAt: recoveryRetryAt ?? previous.recoveryRetryAt,
             biometric: enabled,
             hasRecovery: recoveryAvailable,
           ),
@@ -193,6 +206,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
       emit(
         AccessState(
           stage,
+          retryAt: retryAt ?? previous.retryAt,
+          recoveryRetryAt: recoveryRetryAt ?? previous.recoveryRetryAt,
           biometric: enabled,
           hasRecovery: recoveryAvailable,
           decoy: stage == AccessStage.open && (decoy ?? previous.decoy),
@@ -224,6 +239,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
           final record = await _repository.store.read();
           finish(
             record == null ? AccessStage.onboarding : AccessStage.locked,
+            retryAt: record?.retryAt,
+            recoveryRetryAt: record?.recoveryRetryAt,
             biometric: record?.biometric ?? false,
             hasRecovery: record?.recoveryVerifier != null,
           );
@@ -253,6 +270,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
                   AccessStage.locked,
                   busy: true,
                   capturing: true,
+                  retryAt: previous.retryAt,
+                  recoveryRetryAt: previous.recoveryRetryAt,
                   biometric: previous.biometric,
                   hasRecovery: previous.hasRecovery,
                 ),
@@ -268,7 +287,8 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
             logFailedPins: log?.logFailedPins,
             captureFailedPins: log?.captureFailedPins,
             failedPinTimes: log?.failedPinTimes,
-            error: result.error,
+            retryAt: result.retryAt,
+            error: result.retryAt == 0 ? result.error : null,
             decoy: result.decoy,
           );
         case AccessAction.setDecoy:
@@ -288,9 +308,13 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
           );
         case AccessAction.recover:
           final error = await _repository.recover(event.secret, event.pin);
+          final record = await _repository.store.read();
+          final deadline = record?.recoveryRetryAt ?? 0;
           finish(
             AccessStage.locked,
-            error: error,
+            retryAt: record?.retryAt,
+            recoveryRetryAt: deadline,
+            error: deadline > nowMilliseconds ? 'Too many attempts.' : error,
             hasRecovery: error != null && previous.hasRecovery,
             notice: error == null
                 ? 'PIN reset. Unlock with your new PIN.'
@@ -310,7 +334,9 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
             );
             return;
           }
-          if (generation != _lockGeneration) {
+          // A system camera permission prompt can pause and lock the app.
+          // Store the approved preference, while finish still respects the lock.
+          if (generation != _lockGeneration && !enablingPhotos) {
             finish(AccessStage.open);
             return;
           }
@@ -334,7 +360,13 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
         case AccessAction.erase:
           await _repository.store.markErasePending();
           await _finishErase();
-          finish(AccessStage.onboarding, biometric: false, hasRecovery: false);
+          finish(
+            AccessStage.onboarding,
+            biometric: false,
+            hasRecovery: false,
+            retryAt: 0,
+            recoveryRetryAt: 0,
+          );
         case AccessAction.enableBiometrics:
           if (!await _repository.store.hasBiometrics()) {
             finish(
@@ -377,11 +409,12 @@ class AccessBloc extends Bloc<AccessEvent, AccessState> {
             finish(previous.stage);
             return;
           }
-          if (enrolling) await _repository.setBiometrics(true);
-          final record = (await _repository.store.read())!;
+          final record = await _repository.completeBiometricUnlock();
           finish(
             AccessStage.open,
             biometric: true,
+            retryAt: record.retryAt,
+            recoveryRetryAt: record.recoveryRetryAt,
             logFailedPins: record.logFailedPins,
             captureFailedPins: record.captureFailedPins,
             failedPinTimes: record.failedPinTimes,

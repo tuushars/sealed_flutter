@@ -15,7 +15,15 @@ can issue a one-time recovery code. A valid code resets the main PIN on that
 device and preserves the vault. Generate and save a new code after using one.
 Recovery requires an existing code and the original device's vault data.
 
-## Last feature completed · Biometric unlock controls
+## Last feature completed · Swipe onboarding and motion
+
+Swipe left or right through **Get Started**. Continue advances the same
+PageView, and the step indicator tracks the selected page. Mobile scroll views
+use a spring at their edges, and quick taps retain brief press feedback.
+With Reduce Motion, Continue jumps directly and mobile scrolling uses
+clamped edges.
+
+## Biometric unlock controls
 
 Turn **Biometric unlock** on or off in **Settings**. Enabling it requires a
 successful device biometric check. With the setting enabled, the lock screen
@@ -61,6 +69,10 @@ front camera are required. Tap an attempt in Settings to view a saved photo.
 Photos use a separate encrypted local catalog. Clearing the attempt log or
 erasing Sealed removes those photos.
 
+On iPhone, Sealed waits for video frames from the front camera and gives
+auto-exposure time to settle before taking the photo. It passes the photo
+directly to encrypted storage in memory.
+
 ## Phase 3 vaults and logging
 
 The **Vaults** tab lets you create and switch between named vaults from the
@@ -92,6 +104,21 @@ temporary file and keeps the encrypted vault copy.
 Moved the mobile app to `apps/sealed` and split the access and vault features
 into `packages/sealed_access` and `packages/sealed_vault`. Melos now bootstraps
 the workspace, regenerates routes, runs analysis, and runs Flutter tests.
+
+## Latest lock screen update
+
+The PIN and recovery screens count down from the saved cooldown deadline
+and re-enable retries when it expires. A successful biometric unlock clears
+the PIN cooldown and resets the failed PIN streak. Camera permission approval is saved
+even when the system prompt triggers auto-lock. Security photos still require
+the app to be in the foreground and show a capture notice.
+
+## Latest loading update
+
+Sealed shows a centered spinner over a lightly dimmed screen during startup,
+PIN and privacy operations, vault and record loading, and app icon changes.
+The overlay blocks taps and keeps the current screen in place until the
+operation finishes.
 
 ## Latest UI revision
 
@@ -192,8 +219,7 @@ delete behavior, and isolation on a mobile simulator or device. Test native
 biometric prompts, system pickers, playback codecs, and task-switcher snapshots
 on physical Android and iOS devices.
 
-Melos bootstrap and route generation succeeded. Workspace analysis, sixteen
+Melos bootstrap and route generation succeeded. Workspace analysis, twenty
 Flutter tests, and the encrypted-storage integration test passed, including a large-file round trip and deletion of isolated fixture vaults.
-The iOS simulator build succeeded. The Android activity passed a
-standalone Kotlin compilation check. Full Android APK verification is pending
-because the project's Gradle distribution download timed out.
+The iOS simulator build succeeded. The Android debug APK built with Gradle
+9.9.4 and launched on the `sdk gphone64 arm64` emulator.

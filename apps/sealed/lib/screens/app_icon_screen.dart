@@ -58,54 +58,57 @@ class _AppIconScreenState extends State<AppIconScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('App Icon')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text('Choose the icon that appears on your Home Screen.'),
-          const SizedBox(height: 16),
-          if (_notice case final notice?)
-            Semantics(liveRegion: true, child: Text(notice)),
-          if (!_busy && _selected == null)
-            TextButton(onPressed: _load, child: const Text('Try again')),
-          for (final icon in LauncherIcon.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: SealedPress(
-                enabled: !_busy && _selected != null && icon != _selected,
-                scale: 0.985,
-                child: Material(
-                  color: const Color(0xFF1C2420),
-                  borderRadius: BorderRadius.circular(16),
-                  child: ListTile(
-                    enabled: !_busy && _selected != null,
-                    selected: icon == _selected,
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.asset(
-                        icon.asset,
-                        width: 48,
-                        height: 48,
-                        cacheWidth:
-                            (48 * MediaQuery.devicePixelRatioOf(context))
-                                .ceil()
-                                .clamp(48, 512),
-                        excludeFromSemantics: true,
+  Widget build(BuildContext context) => SealedLoadingOverlay(
+    busy: _busy,
+    semanticsLabel: 'Updating app icon',
+    child: Scaffold(
+      appBar: AppBar(title: const Text('App Icon')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Text('Choose the icon that appears on your Home Screen.'),
+            const SizedBox(height: 16),
+            if (_notice case final notice?)
+              Semantics(liveRegion: true, child: Text(notice)),
+            if (!_busy && _selected == null)
+              TextButton(onPressed: _load, child: const Text('Try again')),
+            for (final icon in LauncherIcon.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SealedPress(
+                  enabled: !_busy && _selected != null && icon != _selected,
+                  scale: 0.985,
+                  child: Material(
+                    color: const Color(0xFF1C2420),
+                    borderRadius: BorderRadius.circular(16),
+                    child: ListTile(
+                      enabled: !_busy && _selected != null,
+                      selected: icon == _selected,
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          icon.asset,
+                          width: 48,
+                          height: 48,
+                          cacheWidth:
+                              (48 * MediaQuery.devicePixelRatioOf(context))
+                                  .ceil()
+                                  .clamp(48, 512),
+                          excludeFromSemantics: true,
+                        ),
                       ),
+                      title: Text(icon.label),
+                      trailing: icon == _selected
+                          ? const Icon(Icons.check_circle_outline)
+                          : null,
+                      onTap: icon == _selected ? null : () => _select(icon),
                     ),
-                    title: Text(icon.label),
-                    trailing: icon == _selected
-                        ? const Icon(Icons.check_circle_outline)
-                        : null,
-                    onTap: icon == _selected ? null : () => _select(icon),
                   ),
                 ),
               ),
-            ),
-          if (_busy) const LinearProgressIndicator(),
-        ],
+          ],
+        ),
       ),
     ),
   );

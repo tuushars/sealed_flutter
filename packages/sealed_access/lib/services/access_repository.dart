@@ -72,6 +72,8 @@ class AccessRepository {
 
   final AccessStore store;
   final DateTime Function() _now;
+  int get nowMilliseconds => _now().millisecondsSinceEpoch;
+
   static bool validPin(String pin) => RegExp(r'^[0-9]{6}$').hasMatch(pin);
 
   Future<List<int>> _derive(String pin, List<int> salt) =>
@@ -105,6 +107,13 @@ class AccessRepository {
     await store.write(record.copyWith(biometric: enabled));
   }
 
+  Future<AccessRecord> completeBiometricUnlock() async {
+    final record = (await store.read())!;
+    final unlocked = record.copyWith(biometric: true, failures: 0, retryAt: 0);
+    await store.write(unlocked);
+    return unlocked;
+  }
+
   Future<bool> _matchesPin(String pin, String salt, String verifier) async =>
       _equal(await _derive(pin, base64Decode(salt)), base64Decode(verifier));
 
@@ -125,14 +134,18 @@ class AccessRepository {
 
   bool _throttled(int timestamp) => timestamp > _now().millisecondsSinceEpoch;
 
-  Future<({String? error, bool decoy})> verify(
+  Future<({String? error, bool decoy, int retryAt})> verify(
     String pin, {
     bool primaryOnly = false,
     Future<void> Function(int time, List<int> retained)? onPhotoTrigger,
   }) async {
     final record = (await store.read())!;
     if (_throttled(record.retryAt)) {
-      return (error: 'Too many attempts. Try again in a moment.', decoy: false);
+      return (
+        error: 'Too many attempts. Try again in a moment.',
+        decoy: false,
+        retryAt: record.retryAt,
+      );
     }
     final primary =
         validPin(pin) && await _matchesPin(pin, record.salt, record.verifier);
@@ -144,6 +157,7 @@ class AccessRepository {
     final decoy = !primary && alternate;
     final failures = primary || decoy ? 0 : record.failures + 1;
     final delay = _delay(failures);
+    final retryAt = _retryAt(delay);
     final logAttempt =
         record.logFailedPins && !primary && !decoy && !primaryOnly;
     final attemptTime = _now().millisecondsSinceEpoch;
@@ -153,7 +167,7 @@ class AccessRepository {
     await store.write(
       record.copyWith(
         failures: failures,
-        retryAt: _retryAt(delay),
+        retryAt: retryAt,
         failedPinTimes: retained,
       ),
     );
@@ -167,6 +181,7 @@ class AccessRepository {
           ? 'Incorrect PIN.'
           : 'Too many attempts. Try again in ${delay}s.',
       decoy: decoy,
+      retryAt: retryAt,
     );
   }
 

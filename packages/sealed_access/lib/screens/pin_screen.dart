@@ -7,6 +7,7 @@ import '../utils/access_dispatch.dart';
 import '../widgets/access_layout.dart';
 import '../utils/access_colors.dart';
 import '../widgets/pin_keypad_widgets.dart';
+import '../widgets/retry_countdown.dart';
 
 class CreatePinScreen extends StatelessWidget {
   const CreatePinScreen({super.key});
@@ -53,7 +54,12 @@ class _PinPageState extends State<_PinPage> {
   String? _mismatch;
 
   void _add(String value) {
-    if (_digits.length >= 6 || context.read<AccessBloc>().state.busy) return;
+    final bloc = context.read<AccessBloc>();
+    if (_digits.length >= 6 ||
+        bloc.state.busy ||
+        (!widget.creating && bloc.state.retryAt > bloc.nowMilliseconds)) {
+      return;
+    }
     setState(() {
       _digits += value;
       _mismatch = null;
@@ -83,164 +89,178 @@ class _PinPageState extends State<_PinPage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AccessBloc>().state;
+    return RetryCountdown(
+      deadline: widget.creating ? 0 : state.retryAt,
+      nowMilliseconds: () => context.read<AccessBloc>().nowMilliseconds,
+      builder: (seconds) => _build(context, state, seconds),
+    );
+  }
+
+  Widget _build(BuildContext context, AccessState state, int seconds) {
     final confirming = _original != null;
-    final error =
-        _mismatch ??
-        (state.result == AccessAction.recover ? null : state.error);
-    return AccessFrame(
-      top: widget.creating
-          ? Row(
-              children: [
-                AccessRoundIcon(
-                  icon: Icons.chevron_left,
-                  label: 'Go back',
-                  onPressed: state.busy
-                      ? null
-                      : () {
-                          if (confirming) {
-                            setState(() {
-                              _original = null;
-                              _digits = '';
-                              _mismatch = null;
-                            });
-                          } else {
-                            dispatchAccess(
-                              context,
-                              AccessAction.backToOnboarding,
-                            );
-                          }
-                        },
-                ),
-                Expanded(
-                  child: Text(
-                    confirming
-                        ? 'Step 2 of 2 · Confirm PIN'
-                        : 'Step 1 of 2 · Create PIN',
-                    style: const TextStyle(color: accessMuted),
-                    textAlign: TextAlign.center,
+    final error = seconds > 0
+        ? 'Too many attempts. Try again in ${seconds}s.'
+        : _mismatch ??
+              (state.result == AccessAction.recover ? null : state.error);
+    return SealedLoadingOverlay(
+      busy: state.busy,
+      semanticsLabel: 'Verifying PIN',
+      child: AccessFrame(
+        top: widget.creating
+            ? Row(
+                children: [
+                  AccessRoundIcon(
+                    icon: Icons.chevron_left,
+                    label: 'Go back',
+                    onPressed: state.busy
+                        ? null
+                        : () {
+                            if (confirming) {
+                              setState(() {
+                                _original = null;
+                                _digits = '';
+                                _mismatch = null;
+                              });
+                            } else {
+                              dispatchAccess(
+                                context,
+                                AccessAction.backToOnboarding,
+                              );
+                            }
+                          },
                   ),
-                ),
-                const SizedBox(width: 40),
-              ],
-            )
-          : const VaultBadge(),
-      center: Column(
-        children: [
-          const AccessEmblem(Icons.lock_outline, compact: true),
-          const SizedBox(height: 16),
-          AccessCopy(
-            widget.creating
-                ? confirming
-                      ? 'Confirm your PIN'
-                      : 'Create a 6-digit PIN'
-                : 'Enter Vault PIN',
-            widget.creating
-                ? confirming
-                      ? 'Enter the same PIN again.'
-                      : 'You’ll confirm this PIN on the next step.'
-                : state.biometric
-                ? 'Unlock with 6-digit PIN or biometrics'
-                : 'Unlock with your 6-digit PIN',
-            size: 22,
-          ),
-          const SizedBox(height: 24),
-          Semantics(
-            label: '${_digits.length} of 6 PIN digits entered',
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var index = 0; index < 6; index++)
-                  AnimatedContainer(
-                    duration: SealedMotion.duration(
-                      context,
-                      SealedMotion.pressIn,
+                  Expanded(
+                    child: Text(
+                      confirming
+                          ? 'Step 2 of 2 · Confirm PIN'
+                          : 'Step 1 of 2 · Create PIN',
+                      style: const TextStyle(color: accessMuted),
+                      textAlign: TextAlign.center,
                     ),
-                    curve: SealedMotion.settling,
-                    margin: const EdgeInsets.symmetric(horizontal: 7),
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: index < _digits.length
-                          ? accessEmerald
-                          : accessPanel,
-                      border: Border.all(
-                        color: index == _digits.length
+                  ),
+                  const SizedBox(width: 40),
+                ],
+              )
+            : const VaultBadge(),
+        center: Column(
+          children: [
+            const AccessEmblem(Icons.lock_outline, compact: true),
+            const SizedBox(height: 16),
+            AccessCopy(
+              widget.creating
+                  ? confirming
+                        ? 'Confirm your PIN'
+                        : 'Create a 6-digit PIN'
+                  : 'Enter Vault PIN',
+              widget.creating
+                  ? confirming
+                        ? 'Enter the same PIN again.'
+                        : 'You’ll confirm this PIN on the next step.'
+                  : state.biometric
+                  ? 'Unlock with 6-digit PIN or biometrics'
+                  : 'Unlock with your 6-digit PIN',
+              size: 22,
+            ),
+            const SizedBox(height: 24),
+            Semantics(
+              label: '${_digits.length} of 6 PIN digits entered',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var index = 0; index < 6; index++)
+                    AnimatedContainer(
+                      duration: SealedMotion.duration(
+                        context,
+                        SealedMotion.pressIn,
+                      ),
+                      curve: SealedMotion.settling,
+                      margin: const EdgeInsets.symmetric(horizontal: 7),
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: index < _digits.length
                             ? accessEmerald
-                            : accessBorder,
+                            : accessPanel,
+                        border: Border.all(
+                          color: index == _digits.length
+                              ? accessEmerald
+                              : accessBorder,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (error != null || state.notice != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  error ?? state.notice!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: error == null
-                        ? accessMuted
-                        : Theme.of(context).colorScheme.error,
+            if (error != null || state.notice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error ?? state.notice!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: error == null
+                          ? accessMuted
+                          : Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
-      bottom: Column(
-        children: [
-          for (var row = 0; row < 4; row++) ...[
-            if (row > 0) const SizedBox(height: 12),
-            Row(
-              children: [
-                for (var column = 0; column < 3; column++) ...[
-                  if (column > 0) const SizedBox(width: 12),
-                  Expanded(child: _key(row, column, state)),
-                ],
-              ],
-            ),
           ],
-          if (!widget.creating)
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (state.biometric)
-                  TextButton.icon(
-                    onPressed: state.busy
-                        ? null
-                        : () => dispatchAccess(
-                            context,
-                            AccessAction.useBiometrics,
-                          ),
-                    icon: const Icon(Icons.fingerprint),
-                    label: const Text('Unlock with biometrics'),
+        ),
+        bottom: Column(
+          children: [
+            for (var row = 0; row < 4; row++) ...[
+              if (row > 0) const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (var column = 0; column < 3; column++) ...[
+                    if (column > 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: _key(row, column, state.busy || seconds > 0),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+            if (!widget.creating)
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (state.biometric)
+                    TextButton.icon(
+                      onPressed: state.busy
+                          ? null
+                          : () => dispatchAccess(
+                              context,
+                              AccessAction.useBiometrics,
+                            ),
+                      icon: const Icon(Icons.fingerprint),
+                      label: const Text('Unlock with biometrics'),
+                    ),
+                  TextButton(
+                    onPressed: state.busy ? null : widget.onForgotPin,
+                    style: TextButton.styleFrom(foregroundColor: accessMuted),
+                    child: const Text('Forgot PIN?'),
                   ),
-                TextButton(
-                  onPressed: state.busy ? null : widget.onForgotPin,
-                  style: TextButton.styleFrom(foregroundColor: accessMuted),
-                  child: const Text('Forgot PIN?'),
-                ),
-              ],
-            ),
-          if (state.busy) const LinearProgressIndicator(),
-        ],
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _key(int row, int column, AccessState state) {
+  Widget _key(int row, int column, bool disabled) {
     if (row == 3 && column == 0) return const SizedBox(height: 64);
     if (row == 3 && column == 2) {
       return PinKey(
         label: 'Delete digit',
         color: Colors.transparent,
-        onTap: state.busy || _digits.isEmpty
+        onTap: disabled || _digits.isEmpty
             ? null
             : () => setState(
                 () => _digits = _digits.substring(0, _digits.length - 1),
@@ -251,7 +271,7 @@ class _PinPageState extends State<_PinPage> {
     final digit = row == 3 ? 0 : row * 3 + column + 1;
     return PinKey(
       label: '$digit',
-      onTap: state.busy ? null : () => _add('$digit'),
+      onTap: disabled ? null : () => _add('$digit'),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

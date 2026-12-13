@@ -59,300 +59,312 @@ class _VaultScreenState extends State<VaultScreen> {
               .where((item) => _filter == null || _filter == item.kind)
               .toList();
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 20,
-        toolbarHeight: _home ? 72 : 64,
-        title: _home
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+    return SealedLoadingOverlay(
+      busy: state.busy,
+      semanticsLabel: 'Working on vault files',
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 20,
+          toolbarHeight: _home ? 72 : 64,
+          title: _home
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                    const Text(
+                      'Local · Protected on Device',
+                      style: TextStyle(color: Color(0xFF9CA8A0), fontSize: 12),
+                    ),
+                  ],
+                )
+              : Text(
+                  _filter?.label ?? 'Files',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
                   ),
-                  const Text(
-                    'Local · Protected on Device',
-                    style: TextStyle(color: Color(0xFF9CA8A0), fontSize: 12),
-                  ),
-                ],
-              )
-            : Text(
-                _filter?.label ?? 'Files',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
+                ),
+          actions: [
+            if (widget.onSettings != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: vaultAction(
+                  Icons.settings_outlined,
+                  'Privacy settings',
+                  widget.onSettings!,
                 ),
               ),
-        actions: [
-          if (widget.onSettings != null)
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(right: 16),
               child: vaultAction(
-                Icons.settings_outlined,
-                'Privacy settings',
-                widget.onSettings!,
+                Icons.lock_outline,
+                'Lock vault',
+                widget.onLock,
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: vaultAction(Icons.lock_outline, 'Lock vault', widget.onLock),
-          ),
-        ],
-      ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Color(0xFF101412),
-          border: Border(top: BorderSide(color: Color(0xFF27332C))),
+          ],
         ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _nav(
-                  Icons.home_outlined,
-                  'Home',
-                  _home,
-                  () => setState(() => _home = true),
-                ),
-                _nav(Icons.folder_outlined, 'Files', !_home, _showFiles),
-                Semantics(
-                  label: 'Import files',
-                  button: true,
-                  child: SealedPress(
-                    enabled: !state.busy && !state.failed,
-                    scale: 0.92,
-                    child: FloatingActionButton.small(
-                      heroTag: null,
-                      tooltip: 'Import files',
-                      shape: const CircleBorder(),
-                      elevation: 0,
-                      onPressed: state.busy || state.failed
-                          ? null
-                          : _showImport,
-                      child: const Icon(Icons.add),
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Color(0xFF101412),
+            border: Border(top: BorderSide(color: Color(0xFF27332C))),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _nav(
+                    Icons.home_outlined,
+                    'Home',
+                    _home,
+                    () => setState(() => _home = true),
+                  ),
+                  _nav(Icons.folder_outlined, 'Files', !_home, _showFiles),
+                  Semantics(
+                    label: 'Import files',
+                    button: true,
+                    child: SealedPress(
+                      enabled: !state.busy && !state.failed,
+                      scale: 0.92,
+                      child: FloatingActionButton.small(
+                        heroTag: null,
+                        tooltip: 'Import files',
+                        shape: const CircleBorder(),
+                        elevation: 0,
+                        onPressed: state.busy || state.failed
+                            ? null
+                            : _showImport,
+                        child: const Icon(Icons.add),
+                      ),
                     ),
                   ),
+                  if (widget.onVaults case final openVaults?)
+                    _nav(Icons.layers_outlined, 'Vaults', false, openVaults)
+                  else
+                    _nav(Icons.lock_outline, 'Lock', false, widget.onLock),
+                  if (widget.onSettings != null)
+                    _nav(
+                      Icons.settings_outlined,
+                      'Settings',
+                      false,
+                      widget.onSettings!,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: SealedReveal(
+            key: ValueKey((_home, _filter)),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                  sliver: SliverList.list(
+                    children: [
+                      if (state.notice case final notice?)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(notice),
+                          ),
+                        ),
+                      if (state.failed)
+                        TextButton(
+                          onPressed: widget.cubit.load,
+                          child: const Text('Refresh vault'),
+                        ),
+                      if (_home) ...[
+                        _storageCard(state.items),
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Categories',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _showFiles,
+                              child: const Text('View all'),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            for (final kind in VaultKind.values) ...[
+                              if (kind != VaultKind.photo)
+                                const SizedBox(width: 8),
+                              Expanded(
+                                child: _category(
+                                  kind,
+                                  state.items
+                                      .where((item) => item.kind == kind)
+                                      .length,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (widget.onPasswords != null ||
+                            widget.onNotes != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              children: [
+                                if (widget.onPasswords
+                                    case final openPasswords?)
+                                  Expanded(
+                                    child: _recordLink(
+                                      Icons.key_outlined,
+                                      'Passwords',
+                                      openPasswords,
+                                    ),
+                                  ),
+                                if (widget.onPasswords != null &&
+                                    widget.onNotes != null)
+                                  const SizedBox(width: 8),
+                                if (widget.onNotes case final openNotes?)
+                                  Expanded(
+                                    child: _recordLink(
+                                      Icons.sticky_note_2_outlined,
+                                      'Notes',
+                                      openNotes,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 28),
+                        const Text(
+                          'Recently imported',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ] else
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _chip('All files', null),
+                              for (final kind in VaultKind.values)
+                                _chip(kind.label, kind),
+                            ],
+                          ),
+                        ),
+                      if (visible.isEmpty && !state.busy)
+                        vaultPanel(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 26,
+                              horizontal: 14,
+                            ),
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.folder_open_outlined,
+                                  size: 34,
+                                  color: Color(0xFF35C58B),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  _filter == null || _home
+                                      ? 'Your vault is empty'
+                                      : 'No ${_filter!.label.toLowerCase()}',
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                if (_home || _filter == null)
+                                  const Text(
+                                    'Import photos, videos, PDFs or text files.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Color(0xFF9CA8A0),
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                if (widget.onVaults case final openVaults?)
-                  _nav(Icons.layers_outlined, 'Vaults', false, openVaults)
-                else
-                  _nav(Icons.lock_outline, 'Lock', false, widget.onLock),
-                if (widget.onSettings != null)
-                  _nav(
-                    Icons.settings_outlined,
-                    'Settings',
-                    false,
-                    widget.onSettings!,
+                if (visible.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                    sliver: !_home && _filter == VaultKind.photo
+                        ? SliverGrid.builder(
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  mainAxisSpacing: 8,
+                                  crossAxisSpacing: 8,
+                                ),
+                            itemCount: visible.length,
+                            itemBuilder: (_, index) {
+                              final item = visible[index];
+                              return PhotoTile(
+                                key: ValueKey(item.id),
+                                item: item,
+                                repository: widget.cubit.repository,
+                                open: () => widget.onOpen(item),
+                              );
+                            },
+                          )
+                        : SliverList.builder(
+                            itemCount: visible.length,
+                            itemBuilder: (_, index) {
+                              final item = visible[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: vaultPanel(
+                                  ListTile(
+                                    leading: vaultFileIcon(item.kind),
+                                    title: Text(
+                                      item.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      formatVaultFileSize(item.size),
+                                      style: const TextStyle(
+                                        color: Color(0xFF9CA8A0),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right,
+                                      size: 18,
+                                    ),
+                                    onTap: () => widget.onOpen(item),
+                                  ),
+                                  interactive: true,
+                                ),
+                              );
+                            },
+                          ),
                   ),
               ],
             ),
-          ),
-        ),
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: SealedReveal(
-          key: ValueKey((_home, _filter)),
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                sliver: SliverList.list(
-                  children: [
-                    if (state.busy) const LinearProgressIndicator(),
-                    if (state.notice case final notice?)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Semantics(liveRegion: true, child: Text(notice)),
-                      ),
-                    if (state.failed)
-                      TextButton(
-                        onPressed: widget.cubit.load,
-                        child: const Text('Refresh vault'),
-                      ),
-                    if (_home) ...[
-                      _storageCard(state.items),
-                      const SizedBox(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Categories',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _showFiles,
-                            child: const Text('View all'),
-                          ),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          for (final kind in VaultKind.values) ...[
-                            if (kind != VaultKind.photo)
-                              const SizedBox(width: 8),
-                            Expanded(
-                              child: _category(
-                                kind,
-                                state.items
-                                    .where((item) => item.kind == kind)
-                                    .length,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (widget.onPasswords != null || widget.onNotes != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Row(
-                            children: [
-                              if (widget.onPasswords case final openPasswords?)
-                                Expanded(
-                                  child: _recordLink(
-                                    Icons.key_outlined,
-                                    'Passwords',
-                                    openPasswords,
-                                  ),
-                                ),
-                              if (widget.onPasswords != null &&
-                                  widget.onNotes != null)
-                                const SizedBox(width: 8),
-                              if (widget.onNotes case final openNotes?)
-                                Expanded(
-                                  child: _recordLink(
-                                    Icons.sticky_note_2_outlined,
-                                    'Notes',
-                                    openNotes,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: 28),
-                      const Text(
-                        'Recently imported',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ] else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _chip('All files', null),
-                            for (final kind in VaultKind.values)
-                              _chip(kind.label, kind),
-                          ],
-                        ),
-                      ),
-                    if (visible.isEmpty && !state.busy)
-                      vaultPanel(
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 26,
-                            horizontal: 14,
-                          ),
-                          child: Column(
-                            children: [
-                              const Icon(
-                                Icons.folder_open_outlined,
-                                size: 34,
-                                color: Color(0xFF35C58B),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _filter == null || _home
-                                    ? 'Your vault is empty'
-                                    : 'No ${_filter!.label.toLowerCase()}',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              if (_home || _filter == null)
-                                const Text(
-                                  'Import photos, videos, PDFs or text files.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Color(0xFF9CA8A0),
-                                    fontSize: 13,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (visible.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  sliver: !_home && _filter == VaultKind.photo
-                      ? SliverGrid.builder(
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                mainAxisSpacing: 8,
-                                crossAxisSpacing: 8,
-                              ),
-                          itemCount: visible.length,
-                          itemBuilder: (_, index) {
-                            final item = visible[index];
-                            return PhotoTile(
-                              key: ValueKey(item.id),
-                              item: item,
-                              repository: widget.cubit.repository,
-                              open: () => widget.onOpen(item),
-                            );
-                          },
-                        )
-                      : SliverList.builder(
-                          itemCount: visible.length,
-                          itemBuilder: (_, index) {
-                            final item = visible[index];
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: vaultPanel(
-                                ListTile(
-                                  leading: vaultFileIcon(item.kind),
-                                  title: Text(
-                                    item.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    formatVaultFileSize(item.size),
-                                    style: const TextStyle(
-                                      color: Color(0xFF9CA8A0),
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right,
-                                    size: 18,
-                                  ),
-                                  onTap: () => widget.onOpen(item),
-                                ),
-                                interactive: true,
-                              ),
-                            );
-                          },
-                        ),
-                ),
-            ],
           ),
         ),
       ),
