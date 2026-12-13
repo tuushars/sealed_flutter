@@ -27,7 +27,7 @@
               />
         </activity>
         <activity-alias
-            android:name="com.example.sealed_flutter.LauncherSealed"
+            android:name="com.tuushars.sealed.LauncherSealed"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="true"
@@ -38,7 +38,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="com.example.sealed_flutter.LauncherCalculator"
+            android:name="com.tuushars.sealed.LauncherCalculator"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -49,7 +49,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="com.example.sealed_flutter.LauncherHealth"
+            android:name="com.tuushars.sealed.LauncherHealth"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -60,7 +60,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="com.example.sealed_flutter.LauncherClock"
+            android:name="com.tuushars.sealed.LauncherClock"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -71,7 +71,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="com.example.sealed_flutter.LauncherCalendar"
+            android:name="com.tuushars.sealed.LauncherCalendar"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"

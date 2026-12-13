@@ -140,6 +140,14 @@ design references.
 | 4 · Polish | Implemented | Tap feedback, Reduce Motion, responsive controls, preview retries, background file encryption, and motion tests |
 | 5 · Launch | Planned | App icon, screenshots, listings, privacy policy, and store release |
 
+## Android release signing
+
+- Play package name is `com.tuushars.sealed`.
+- Release builds use the `sealed-upload` key. The local `apps/sealed/android/key.properties` file provides `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`. The relative `storeFile` path starts in `apps/sealed/android`.
+- Keep the keystore and its credentials in a private backup. The local signing files are ignored by Git.
+- From `apps/sealed`, run `flutter build appbundle --release`. The bundle is written to `build/app/outputs/bundle/release/app-release.aab`.
+- The upload certificate SHA-256 is `21:91:DA:8B:B2:A4:0A:58:B1:23:B3:A8:E7:CD:4F:E1:5B:ED:14:3C:F7:AB:F4:E9:CC:E9:E2:C7:EB:EA:D5:43`. Google Play lists the separate app-signing certificate under App integrity after enrolling in Play App Signing.
+
 ## Using the vault
 
 1. Complete onboarding, choose a six-digit PIN, and optionally enable biometric unlock.

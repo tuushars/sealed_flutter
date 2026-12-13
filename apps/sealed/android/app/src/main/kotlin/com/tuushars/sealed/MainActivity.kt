@@ -1,4 +1,4 @@
-package com.example.sealed_flutter
+package com.tuushars.sealed
 
 import android.Manifest
 import android.app.Activity
