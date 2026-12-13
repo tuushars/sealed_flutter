@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "flutter-animations": {
+      "commit": "2fb67e384c6d91f32025bd96400d33b73f21bdc7",
+      "computedHash": "8dbaafa7cf75772b389d2ee2560c772378b72e1e50bd53eced99dc93912fe7fb",
+      "skillPath": "flutter-animations/SKILL.md",
+      "source": "MADTeacher/mad-agents-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
