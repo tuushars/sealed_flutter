@@ -12,6 +12,10 @@
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Android%20%7C%20iOS-35C58B">
 </p>
 
+<p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.tuushars.sealed"><img alt="Get Sealed on Google Play" src="https://img.shields.io/badge/Google%20Play-Install%20Sealed-188038?logo=googleplay&amp;logoColor=white"></a>
+</p>
+
 Sealed brings personal files, passwords, and notes together in an encrypted vault on your device. The current release works offline without a Sealed account or cloud service.
 
 ## Features
