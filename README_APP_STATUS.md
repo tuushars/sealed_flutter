@@ -15,7 +15,14 @@ can issue a one-time recovery code. A valid code resets the main PIN on that
 device and preserves the vault. Generate and save a new code after using one.
 Recovery requires an existing code and the original device's vault data.
 
-## Last feature completed · Swipe onboarding and motion
+## Animated splash
+
+At launch, a 560 ms reveal traces the emerald shield and fades in the lock
+and wordmark while Sealed checks access. The app opens onboarding or PIN
+unlock when both are ready. With Reduce Motion, the full mark appears right
+away and navigation waits only for the access check.
+
+## Swipe onboarding and motion
 
 Swipe left or right through **Get Started**. Continue advances the same
 PageView, and the step indicator tracks the selected page. Mobile scroll views

@@ -18,7 +18,14 @@ class LaunchPage extends StatelessWidget {
   const LaunchPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const LaunchScreen();
+  Widget build(BuildContext context) => LaunchScreen(
+    onReady: (stage) => context.router.replaceAll([
+      if (stage == AccessStage.onboarding)
+        const OnboardingRoute()
+      else
+        const UnlockRoute(),
+    ]),
+  );
 }
 
 @RoutePage()

@@ -191,8 +191,14 @@ void main() {
     await tester.pumpWidget(
       SealedApp(repository: AccessRepository(MemoryAccessStore())),
     );
+    await tester.pump();
+    expect(find.byType(LaunchScreen), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(LaunchScreen), findsOneWidget);
+    expect(find.text('Your files never leave your device'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('Your files never leave your device'), findsOneWidget);
+    expect(find.byType(LaunchScreen), findsNothing);
 
     final pages = find.byType(PageView);
     await tester.drag(pages, const Offset(-300, 0));
@@ -216,6 +222,20 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('PINs must match.'), findsOneWidget);
+  });
+
+  testWidgets('reduced motion skips the startup reveal delay', (tester) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      SealedApp(repository: AccessRepository(MemoryAccessStore())),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Your files never leave your device'), findsOneWidget);
   });
 
   testWidgets('PIN cooldown counts down from the stored deadline', (

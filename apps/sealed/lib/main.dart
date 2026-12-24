@@ -136,7 +136,11 @@ class _SealedAppState extends State<SealedApp> with WidgetsBindingObserver {
       child: BlocProvider.value(
         value: _bloc,
         child: BlocListener<AccessBloc, AccessState>(
-          listenWhen: (oldState, newState) => oldState.stage != newState.stage,
+          listenWhen: (oldState, newState) =>
+              oldState.stage != newState.stage &&
+              !(newState.result == AccessAction.start &&
+                  (newState.stage == AccessStage.onboarding ||
+                      newState.stage == AccessStage.locked)),
           listener: (_, state) {
             if (state.stage == AccessStage.open) {
               _vaults.forSession(state.decoy).load();
