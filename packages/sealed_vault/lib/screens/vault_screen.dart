@@ -93,15 +93,15 @@ class _VaultScreenState extends State<VaultScreen> {
                   ),
                 ),
           actions: [
-            if (widget.onSettings != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: vaultAction(
-                  Icons.settings_outlined,
-                  'Privacy settings',
-                  widget.onSettings!,
-                ),
-              ),
+            // if (widget.onSettings != null)
+            //   Padding(
+            //     padding: const EdgeInsets.only(right: 8),
+            //     child: vaultAction(
+            //       Icons.settings_outlined,
+            //       'Privacy settings',
+            //       widget.onSettings!,
+            //     ),
+            //   ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: vaultAction(
