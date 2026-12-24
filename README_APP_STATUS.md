@@ -188,6 +188,10 @@ stay in their original locations.
   biometric preference, a recovery-code verifier, and retry counters in device
   secure storage. Recovery codes have 128 bits of randomness and are shown once.
   PIN and recovery throttles persist across restarts.
+  PIN derivation runs off the UI thread using native PBKDF2 on iOS and Android
+  API 26 or later. Android API 24–25 uses the existing Dart implementation.
+  Both paths derive the same verifier with 600,000 iterations, so stored PINs
+  continue to work without migration.
 - SQLite stores encrypted filenames, metadata, and thumbnails. File contents
   are stored as AES-256-GCM encrypted payloads in application-private storage.
   A random encryption key per vault is kept in Keychain or Android

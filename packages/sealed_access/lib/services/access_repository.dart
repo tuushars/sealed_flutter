@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -77,7 +76,7 @@ class AccessRepository {
   static bool validPin(String pin) => RegExp(r'^[0-9]{6}$').hasMatch(pin);
 
   Future<List<int>> _derive(String pin, List<int> salt) =>
-      compute(derivePinVerifier, (pin, salt));
+      derivePinVerifier(pin, salt);
 
   Future<({String salt, String verifier})> _credentials(String pin) async {
     final salt = _randomBytes(16);

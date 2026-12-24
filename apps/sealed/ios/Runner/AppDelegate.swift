@@ -1,4 +1,5 @@
 import AVFoundation
+import CommonCrypto
 import CoreImage
 import Flutter
 import UIKit
@@ -17,6 +18,7 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     configureLauncherIcons(engineBridge.applicationRegistrar.messenger())
+    configurePinCrypto(engineBridge.applicationRegistrar.messenger())
     let camera = FlutterMethodChannel(
       name: "sealed/intruder_camera",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -73,6 +75,44 @@ import UIKit
         result(nil)
       } catch {
         result(FlutterError(code: "backup_exclusion_failed", message: nil, details: nil))
+      }
+    }
+  }
+
+  private func configurePinCrypto(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "sealed/pin_crypto", binaryMessenger: messenger)
+    let queue = DispatchQueue(label: "sealed.pin_crypto")
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "derive" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let arguments = call.arguments as? [String: Any],
+        let pin = arguments["pin"] as? String,
+        let salt = arguments["salt"] as? FlutterStandardTypedData,
+        let rounds = arguments["iterations"] as? Int,
+        let iterations = UInt32(exactly: rounds), iterations > 0
+      else {
+        result(FlutterError(code: "invalid_arguments", message: nil, details: nil))
+        return
+      }
+      queue.async {
+        var verifier = [UInt8](repeating: 0, count: 32)
+        let status = salt.data.withUnsafeBytes { saltBytes in
+          CCKeyDerivationPBKDF(
+            CCPBKDFAlgorithm(kCCPBKDF2), pin, pin.utf8.count,
+            saltBytes.bindMemory(to: UInt8.self).baseAddress, salt.data.count,
+            CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), iterations,
+            &verifier, 32
+          )
+        }
+        DispatchQueue.main.async {
+          if status == kCCSuccess {
+            result(FlutterStandardTypedData(bytes: Data(verifier)))
+          } else {
+            result(FlutterError(code: "pin_derivation_failed", message: nil, details: nil))
+          }
+        }
       }
     }
   }

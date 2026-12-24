@@ -14,8 +14,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.io.IOException
+import java.security.GeneralSecurityException
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : FlutterFragmentActivity() {
     private var pickerResult: MethodChannel.Result? = null
@@ -62,6 +66,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         configureLauncherIcons(flutterEngine)
+        configurePinCrypto(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sealed/intruder_camera")
             .setMethodCallHandler { call, result ->
                 val granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -108,6 +113,37 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
             }
+    }
+
+    private fun configurePinCrypto(engine: FlutterEngine) {
+        val messenger = engine.dartExecutor.binaryMessenger
+        MethodChannel(
+            messenger,
+            "sealed/pin_crypto",
+            StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue(),
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "derive" || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val pin = call.argument<String>("pin")
+            val salt = call.argument<ByteArray>("salt")
+            val iterations = call.argument<Int>("iterations")
+            if (pin == null || salt == null || iterations == null || iterations <= 0) {
+                result.error("invalid_arguments", null, null)
+                return@setMethodCallHandler
+            }
+            val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, 256)
+            try {
+                val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                result.success(factory.generateSecret(spec).encoded)
+            } catch (_: GeneralSecurityException) {
+                result.error("pin_derivation_failed", null, null)
+            } finally {
+                spec.clearPassword()
+            }
+        }
     }
 
     private fun configureLauncherIcons(engine: FlutterEngine) {
