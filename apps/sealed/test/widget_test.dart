@@ -8,10 +8,14 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart'
     show MaterialApp, ListTile, SwitchListTile, TextField, TextFormField;
 import 'package:sealed_flutter/screens/app_icon_screen.dart';
-import 'package:flutter/widgets.dart' show EditableText, PageView, Offset;
+import 'package:flutter/widgets.dart'
+    show CustomPaint, EditableText, PageView, Offset;
 import 'package:sealed_access/sealed_access.dart';
+import 'package:sealed_access/widgets/pin_keypad_widgets.dart'
+    show PinLockEmblem;
 import 'package:sealed_flutter/main.dart';
 import 'package:sealed_vault/sealed_vault.dart';
+import 'package:sealed_vault/widgets/vault_glass_navigation.dart';
 
 class MemoryAccessStore implements AccessStore {
   AccessRecord? record;
@@ -238,6 +242,43 @@ void main() {
     expect(find.text('Your files never leave your device'), findsOneWidget);
   });
 
+  testWidgets('PIN lock shackle moves and comes to rest', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PinLockEmblem()));
+    await tester.pump();
+    final paint = find.descendant(
+      of: find.byType(PinLockEmblem),
+      matching: find.byType(CustomPaint),
+    );
+    final open = tester.widget<CustomPaint>(paint).painter!;
+    await tester.pump(const Duration(milliseconds: 250));
+    final closing = tester.widget<CustomPaint>(paint).painter!;
+    expect(closing.shouldRepaint(open), isTrue);
+    await tester.pumpAndSettle();
+    final closed = tester.widget<CustomPaint>(paint).painter!;
+    expect(closed.shouldRepaint(closing), isTrue);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<CustomPaint>(paint).painter, same(closed));
+  });
+
+  testWidgets('typing a PIN digit pulses the centered lock', (tester) async {
+    final store = MemoryAccessStore()
+      ..record = const AccessRecord(salt: '', verifier: '');
+    await tester.pumpWidget(SealedApp(repository: AccessRepository(store)));
+    await tester.pumpAndSettle();
+    final lock = find.descendant(
+      of: find.byType(PinLockEmblem),
+      matching: find.byType(CustomPaint),
+    );
+    final restingWidth = tester.getRect(lock).width;
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(tester.getRect(lock).width, greaterThan(restingWidth));
+    expect(find.bySemanticsLabel('1 of 6 PIN digits entered'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(lock).width, restingWidth);
+  });
+
   testWidgets('PIN cooldown counts down from the stored deadline', (
     tester,
   ) async {
@@ -340,15 +381,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Enter Vault PIN'), findsOneWidget);
-    await tester.ensureVisible(find.text('Unlock with biometrics'));
-    await tester.tap(find.text('Unlock with biometrics'));
+    final biometricKey = find.bySemanticsLabel('Unlock with biometrics');
+    final zeroKey = find.text('0');
+    expect(tester.getCenter(biometricKey).dy, tester.getCenter(zeroKey).dy);
+    expect(
+      tester.getCenter(biometricKey).dx,
+      lessThan(tester.getCenter(zeroKey).dx),
+    );
+    await tester.ensureVisible(find.bySemanticsLabel('Unlock with biometrics'));
+    await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
     await tester.pumpAndSettle();
     expect(find.text('Enter Vault PIN'), findsOneWidget);
     expect(store.record!.retryAt, retryAt);
     expect(store.record!.failures, 5);
 
     store.authenticated = true;
-    await tester.tap(find.text('Unlock with biometrics'));
+    await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
     await tester.pumpAndSettle();
     expect(find.text('Your vault is empty'), findsOneWidget);
     expect(store.record!.retryAt, 0);
@@ -360,8 +408,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Enter Vault PIN'), findsOneWidget);
     expect(find.textContaining('Too many attempts'), findsNothing);
-    await tester.ensureVisible(find.text('Unlock with biometrics'));
-    await tester.tap(find.text('Unlock with biometrics'));
+    await tester.ensureVisible(find.bySemanticsLabel('Unlock with biometrics'));
+    await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
     await tester.pumpAndSettle();
     expect(find.text('Your vault is empty'), findsOneWidget);
 
@@ -391,7 +439,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final unlock = find.text('Unlock with biometrics');
+      final unlock = find.bySemanticsLabel('Unlock with biometrics');
       await tester.ensureVisible(unlock);
       await tester.tap(unlock);
       await tester.pumpAndSettle();
@@ -470,9 +518,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Unlock with biometrics'));
-    await tester.tap(find.text('Unlock with biometrics'));
+    await tester.ensureVisible(find.bySemanticsLabel('Unlock with biometrics'));
+    await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
     await tester.pumpAndSettle();
+    final navigation = find.byType(VaultGlassNavigation);
+    expect(tester.widget<VaultGlassNavigation>(navigation).selectedIndex, 0);
+    await tester.tap(
+      find.descendant(of: navigation, matching: find.text('Files')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<VaultGlassNavigation>(navigation).selectedIndex, 1);
+    await tester.tap(
+      find.descendant(of: navigation, matching: find.text('Home')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<VaultGlassNavigation>(navigation).selectedIndex, 0);
     await tester.tap(find.byTooltip('Import files'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Browse files'));
@@ -533,8 +593,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Unlock with biometrics'));
-      await tester.tap(find.text('Unlock with biometrics'));
+      await tester.ensureVisible(
+        find.bySemanticsLabel('Unlock with biometrics'),
+      );
+      await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
       await tester.pumpAndSettle();
 
       Future<void> select(String label) async {
@@ -587,8 +649,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Unlock with biometrics'));
-    await tester.tap(find.text('Unlock with biometrics'));
+    await tester.ensureVisible(find.bySemanticsLabel('Unlock with biometrics'));
+    await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Vaults'));
     await tester.pumpAndSettle();
@@ -628,8 +690,10 @@ void main() {
         SealedApp(repository: AccessRepository(access), vaultRepository: vault),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Unlock with biometrics'));
-      await tester.tap(find.text('Unlock with biometrics'));
+      await tester.ensureVisible(
+        find.bySemanticsLabel('Unlock with biometrics'),
+      );
+      await tester.tap(find.bySemanticsLabel('Unlock with biometrics'));
       await tester.pumpAndSettle();
 
       Future<void> tap(String label) async {

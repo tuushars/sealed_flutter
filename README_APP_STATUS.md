@@ -34,7 +34,8 @@ clamped edges.
 
 Turn **Biometric unlock** on or off in **Settings**. Enabling it requires a
 successful device biometric check. With the setting enabled, the lock screen
-offers **Unlock with biometrics** alongside the PIN keypad. Face ID or
+offers **Unlock with biometrics** to the left of 0 on the PIN keypad. The
+lock emblem closes on entry and appears static with Reduce Motion. Face ID or
 fingerprint unlock opens the main vault. The alternate vault uses its PIN.
 
 ## Passwords and Notes
@@ -51,6 +52,10 @@ for existing installations. Vault lock closes the entry screens, and confirmed
 erase removes private entries along with the rest of each vault.
 
 ## Interaction polish
+
+The vault navigation floats above the bottom safe area in a translucent
+glass capsule. The Home and Files highlight stretches briefly as it moves
+between tabs. Reduce Motion switches the highlight immediately.
 
 Controls use brief press feedback, with animated PIN dots, onboarding content,
 vault navigation, and media controls. Reduce Motion and Remove Animations skip

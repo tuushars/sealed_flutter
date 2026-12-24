@@ -50,6 +50,7 @@ class _PinPageState extends State<_PinPage> {
     'WXYZ',
   ];
   String _digits = '';
+  int _lockFeedback = 0;
   String? _original;
   String? _mismatch;
 
@@ -62,6 +63,7 @@ class _PinPageState extends State<_PinPage> {
     }
     setState(() {
       _digits += value;
+      _lockFeedback++;
       _mismatch = null;
     });
     if (_digits.length != 6) return;
@@ -144,7 +146,7 @@ class _PinPageState extends State<_PinPage> {
             : const VaultBadge(),
         center: Column(
           children: [
-            const AccessEmblem(Icons.lock_outline, compact: true),
+            PinLockEmblem(feedback: _lockFeedback),
             const SizedBox(height: 16),
             AccessCopy(
               widget.creating
@@ -219,34 +221,22 @@ class _PinPageState extends State<_PinPage> {
                   for (var column = 0; column < 3; column++) ...[
                     if (column > 0) const SizedBox(width: 12),
                     Expanded(
-                      child: _key(row, column, state.busy || seconds > 0),
+                      child: _key(
+                        row,
+                        column,
+                        state,
+                        pinDisabled: state.busy || seconds > 0,
+                      ),
                     ),
                   ],
                 ],
               ),
             ],
             if (!widget.creating)
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (state.biometric)
-                    TextButton.icon(
-                      onPressed: state.busy
-                          ? null
-                          : () => dispatchAccess(
-                              context,
-                              AccessAction.useBiometrics,
-                            ),
-                      icon: const Icon(Icons.fingerprint),
-                      label: const Text('Unlock with biometrics'),
-                    ),
-                  TextButton(
-                    onPressed: state.busy ? null : widget.onForgotPin,
-                    style: TextButton.styleFrom(foregroundColor: accessMuted),
-                    child: const Text('Forgot PIN?'),
-                  ),
-                ],
+              TextButton(
+                onPressed: state.busy ? null : widget.onForgotPin,
+                style: TextButton.styleFrom(foregroundColor: accessMuted),
+                child: const Text('Forgot PIN?'),
               ),
           ],
         ),
@@ -254,13 +244,29 @@ class _PinPageState extends State<_PinPage> {
     );
   }
 
-  Widget _key(int row, int column, bool disabled) {
-    if (row == 3 && column == 0) return const SizedBox(height: 64);
+  Widget _key(
+    int row,
+    int column,
+    AccessState state, {
+    required bool pinDisabled,
+  }) {
+    if (row == 3 && column == 0) {
+      if (widget.creating || !state.biometric) {
+        return const SizedBox(height: 64);
+      }
+      return PinKey(
+        label: 'Unlock with biometrics',
+        onTap: state.busy
+            ? null
+            : () => dispatchAccess(context, AccessAction.useBiometrics),
+        child: const Icon(Icons.fingerprint, color: accessEmerald, size: 28),
+      );
+    }
     if (row == 3 && column == 2) {
       return PinKey(
         label: 'Delete digit',
         color: Colors.transparent,
-        onTap: disabled || _digits.isEmpty
+        onTap: pinDisabled || _digits.isEmpty
             ? null
             : () => setState(
                 () => _digits = _digits.substring(0, _digits.length - 1),
@@ -271,7 +277,7 @@ class _PinPageState extends State<_PinPage> {
     final digit = row == 3 ? 0 : row * 3 + column + 1;
     return PinKey(
       label: '$digit',
-      onTap: disabled ? null : () => _add('$digit'),
+      onTap: pinDisabled ? null : () => _add('$digit'),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

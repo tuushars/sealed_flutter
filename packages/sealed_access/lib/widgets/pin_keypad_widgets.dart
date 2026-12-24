@@ -62,7 +62,13 @@ class VaultBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.shield_outlined, size: 16, color: accessEmerald),
+            SealedReveal(
+              child: Icon(
+                Icons.shield_outlined,
+                size: 16,
+                color: accessEmerald,
+              ),
+            ),
             SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -98,4 +104,87 @@ class AccessRoundIcon extends StatelessWidget {
     onPressed: onPressed,
     icon: Icon(icon),
   );
+}
+
+class PinLockEmblem extends StatelessWidget {
+  const PinLockEmblem({super.key, this.feedback = 0});
+
+  final int feedback;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return _tile(1, 0);
+
+    final entering = feedback == 0;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(feedback),
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: entering ? 650 : 280),
+      curve: entering ? Curves.easeInOutCubic : Curves.linear,
+      builder: (_, progress, _) {
+        final pulse = entering ? 1 - progress : 1 - (2 * progress - 1).abs();
+        return _tile(entering ? progress : 1, pulse);
+      },
+    );
+  }
+
+  Widget _tile(double closure, double pulse) => SizedBox.square(
+    dimension: 64,
+    child: Transform.scale(
+      scale: 1 + .16 * pulse,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.lerp(accessPanel, accessMint, pulse),
+          border: Border.all(
+            color: Color.lerp(accessBorder, accessEmerald, pulse)!,
+          ),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Center(
+          child: CustomPaint(
+            size: const Size.square(28),
+            painter: _PinLockPainter(closure),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _PinLockPainter extends CustomPainter {
+  const _PinLockPainter(this.progress);
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = accessEmerald
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+
+    final shackle = Path()
+      ..moveTo(0, 0)
+      ..lineTo(0, -4)
+      ..cubicTo(0, -11, 11, -11, 11, -4)
+      ..lineTo(11, 0);
+    canvas.save();
+    canvas.translate(8.5, 13);
+    canvas.rotate(-0.65 * (1 - progress));
+    canvas.drawPath(shackle, stroke);
+    canvas.restore();
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTRB(5, 13, 23, 25),
+        const Radius.circular(3),
+      ),
+      stroke,
+    );
+    canvas.drawLine(const Offset(14, 18), const Offset(14, 20), stroke);
+  }
+
+  @override
+  bool shouldRepaint(_PinLockPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
