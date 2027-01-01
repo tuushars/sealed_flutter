@@ -51,6 +51,10 @@ passwords, and note text are encrypted at rest. The catalog upgrades in place
 for existing installations. Vault lock closes the entry screens, and confirmed
 erase removes private entries along with the rest of each vault.
 
+Notes appear as color-tinted cards with an edit date and a short preview.
+Previews are saved in the encrypted catalog when a note is created or edited.
+Existing notes without a preview show their title and date until saved again.
+
 ## Interaction polish
 
 The vault navigation floats above the bottom safe area in a translucent

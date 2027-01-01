@@ -56,6 +56,7 @@ void main() {
       await primary.saveRecord(
         VaultRecordKind.note,
         title: 'Private note',
+        subtitle: 'Note canary 6KP7',
         fields: {'title': 'Private note', 'body': 'Note canary 6KP7'},
       );
       final passwordId = (await primary.listRecords(VaultRecordKind.password))
@@ -124,6 +125,10 @@ void main() {
       );
       expect(
         (await reopened.readRecord(VaultRecordKind.note, noteId))['body'],
+        'Note canary 6KP7',
+      );
+      expect(
+        (await reopened.listRecords(VaultRecordKind.note)).single.subtitle,
         'Note canary 6KP7',
       );
       await reopened.saveRecord(

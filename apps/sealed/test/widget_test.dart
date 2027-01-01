@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart'
     show MaterialApp, ListTile, SwitchListTile, TextField, TextFormField;
 import 'package:sealed_flutter/screens/app_icon_screen.dart';
 import 'package:flutter/widgets.dart'
-    show CustomPaint, EditableText, PageView, Offset;
+    show CustomPaint, EditableText, PageView, Offset, SliverGrid;
 import 'package:sealed_access/sealed_access.dart';
 import 'package:sealed_access/widgets/pin_keypad_widgets.dart'
     show PinLockEmblem;
@@ -443,7 +443,7 @@ void main() {
       await tester.ensureVisible(unlock);
       await tester.tap(unlock);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Privacy settings'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
       final label = find.text('Biometric unlock');
@@ -743,6 +743,8 @@ void main() {
         'Private travel plans',
       );
       await tap('Save note');
+      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.text('Private travel plans'), findsOneWidget);
       await tap('Travel note');
       expect(
         tester
